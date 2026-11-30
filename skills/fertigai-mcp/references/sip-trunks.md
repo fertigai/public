@@ -182,4 +182,4 @@ fertigai_sip_trunks_health { "id": "st_..." }
 - Inventing a trunk id. Call `fertigai_sip_trunks_list` first and take an `st_` id from its result.
 - Calling the health tool without `id`: it checks one trunk per call and refuses a call without one.
 
-Listing, templates, config and health need the Telephony-View permission. Create, update, delete and test calls need Telephony-Manage.
+Listing, templates, config and health need the Telephony-View permission. Create, update, delete and test calls need the Telephony setup admin permission.

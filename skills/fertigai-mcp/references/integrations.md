@@ -1,10 +1,10 @@
 # Integrations, connections, MCP servers and sources (fertigai_integrations_*, fertigai_connections_*, fertigai_mcp_servers_*, fertigai_integration_sources_*)
 
 ## Overview
-- An **integration** is a ready-made function or action from the catalogue (built-in entries plus any integration source installed in the workspace). You do not create or edit it; you attach it to an agent branch by its **key** and pick which workspace connection fills each **connection role** it declares. Integrations are not in `fertigai_functions_list` or `fertigai_actions_list`; those list your own custom functions and actions.
-- A **connection** (`conn_...`) holds the credentials for one external system, for example a helpdesk account. Integrations, functions and actions read it through a connection role.
+- An **integration** is a ready-made function from the catalogue (built-in entries plus any integration source installed in the workspace). Like your own functions it has a `type` (`tool`, `pre_conversation`, `post_conversation` or `general`, see functions.md). You do not create or edit it; you attach it to an agent branch by its **key** and pick which workspace connection fills each **connection role** it declares. Integrations are not in `fertigai_functions_list`; that lists your own custom functions.
+- A **connection** (`conn_...`) holds the credentials for one external system, for example a helpdesk account. Integrations and functions read it through a connection role.
 - A **remote MCP server** (`mcp_...`) is an external MCP endpoint whose tools become workspace functions.
-- An **integration source** (`isrc_...`) is a published package of connection types, actions and function presets that a workspace installs.
+- An **integration source** (`isrc_...`) is a published package of connection types and function presets that a workspace installs.
 - A **function preset** is a catalogue function that scripts call directly.
 
 Credentials are **write-only**: connection fields and MCP bearer tokens go in on create, reconnect or update, and no tool ever returns them.
@@ -17,8 +17,6 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 |---|---|---|
 | `fertigai_integrations_list` | `search?`, `letter?`, `cursor?`, `page_size?` | function catalogue entries |
 | `fertigai_integrations_get` | `key` | one function entry with `parameter_schema` |
-| `fertigai_integration_actions_list` | `search?`, `letter?`, `cursor?`, `page_size?` | action catalogue entries |
-| `fertigai_integration_actions_get` | `key` | one action entry with `parameter_schema` |
 | `fertigai_integration_presets_list` | `locale?` | the function presets scripts can call |
 
 **Connections**
@@ -56,7 +54,8 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 
 ## A catalogue entry
 ```
-{ key: "zendesk_create_ticket", name: "Create Zendesk ticket", description: "...",
+{ key: "zendesk_create_ticket_post", name: "Create Zendesk ticket", description: "...",
+  type: 3, family: "zendesk_create_ticket",
   category: "ticketing", icon: "...", source: "zendesk" | null,
   connections: [ { role: "default", slug: "zendesk", required: true,
                    connected: [ { public_id: "conn_...", name: "Support desk" } ] } ],
@@ -64,24 +63,28 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
   parameter_schema: { ... }   // get only
 }
 ```
-- `connections`: the roles the script reads through `ctx.connections[role]` (`ctx.connection` is the `default` role). `slug` is the connection type; `connected` lists the workspace connections of that type you can bind. An entry with an empty `connections` needs no connection. Custom functions and actions declare their roles the same way (functions.md, actions.md) and are bound through the same `connection_bindings`.
+- `type`: where the entry can be attached, as a number like a function's: `1` tool, `2` pre_conversation, `3` post_conversation, `4` general. Attaching it to a slot of another type fails with a `422`.
+- `family` (absent when the entry has no variants): one integration step can ship several type variants, each its own entry with its own `key`, grouped by a shared `family`. For example the Zendesk ticket steps are `post_conversation` presets: `zendesk_create_ticket_post`, `zendesk_update_ticket_post` and `zendesk_delete_ticket_post`, in the families `zendesk_create_ticket`, `zendesk_update_ticket` and `zendesk_delete_ticket`. Attach the variant whose `type` fits the slot.
+- `connections`: the roles the script reads through `ctx.connections[role]` (`ctx.connection` is the `default` role). `slug` is the connection type; `connected` lists the workspace connections of that type you can bind. An entry with an empty `connections` needs no connection. Custom functions declare their roles the same way (functions.md) and are bound through the same `connection_bindings`.
 - `parameter_schema.parameters[].ui` (get only): how the portal's attach form shows a parameter: `label`, `help`, `picker`, `scope_param`, `setup_only`, `advanced`, `choice_labels`, `default_value`. The model never sees these hints. A `setup_only` parameter is configured when you attach the entry, not by the model: give it a `Static` source (see attachments.md).
 - `attachable`: every required role has at least one connected candidate and the entry can run. You can attach an entry whose required role has no candidate; it stays attached and is skipped at runtime until you bind one.
 
 ## Attaching
-- **Functions**: through `fertigai_agent_branch_configure` (attachments.md). An entry in `functions.branch` or `functions.nodes[...]` carries `integration_key`, optional `label`, `parameter_values` and `connection_bindings`; exactly one of `function_id`, `system_tool_type`, `integration_key`.
-- **Actions**: `fertigai_agent_actions_attach { agent_id, branch_id, integration_key, label?, parameter_values, connection_bindings }` (actions.md).
+- **`tool` entries**: through `fertigai_agent_branch_configure` (attachments.md). An entry in `functions.branch` or `functions.nodes[...]` carries `integration_key`, optional `label`, `parameter_values` and `connection_bindings`; exactly one of `function_id`, `system_tool_type`, `integration_key`.
+- **`post_conversation` entries**: an entry with `integration_key` in `fertigai_agent_branch_post_conversation_functions_replace` (agents.md, Post-conversation); its `parameter_values` take a `Static` or `Secret` source only.
 
 `connection_bindings` is `[{ "role": "<role>", "connection_public_id": "conn_..." }]`, one entry per role you bind; every required role must be bound or the call fails with 422. `label` (max 80 characters) is shown instead of the catalogue name and lets you attach the same integration twice with different connections.
 
 ## Example
 ```
-fertigai_integration_actions_get { "key": "zendesk_create_ticket" }
-fertigai_agent_actions_attach {
+fertigai_integrations_get { "key": "zendesk_create_ticket_post" }
+fertigai_agent_branch_post_conversation_functions_get { "agent_id": "agt_...", "branch_id": "abr_..." }
+fertigai_agent_branch_post_conversation_functions_replace {
   "agent_id": "agt_...", "branch_id": "abr_...",
-  "integration_key": "zendesk_create_ticket", "label": "Support desk",
-  "parameter_values": { "subject": { "source": { "Static": { "value": "Call follow-up" } } } },
-  "connection_bindings": [ { "role": "default", "connection_public_id": "conn_..." } ]
+  "functions": [ /* every entry the get returned, then: */
+    { "integration_key": "zendesk_create_ticket_post", "label": "Support desk",
+      "parameter_values": { "subject": { "source": { "Static": { "value": "Call follow-up" } } } },
+      "connection_bindings": [ { "role": "default", "connection_public_id": "conn_..." } ] } ]
 }
 ```
 
@@ -94,7 +97,7 @@ fertigai_agent_actions_attach {
 
 **Read.** `fertigai_connections_list` returns every connection in `data.data` (not paginated); `fertigai_connections_get` returns one. Each has `id`, `slug`, `name`, `status` (`1` connected, `2` disconnected), `secret_public_id` (the `sec_` id of the stored credentials, never their value) and timestamps.
 
-**Use.** Bind a connection to a role through `connection_bindings` when you attach an integration, a function or an action (see Attaching above, functions.md, actions.md). Scripts read it as `ctx.connections[role]` (scripting.md).
+**Use.** Bind a connection to a role through `connection_bindings` when you attach an integration or a function (see Attaching above, functions.md). Scripts read it as `ctx.connections[role]` (scripting.md).
 
 **Rotate or pause.**
 - `fertigai_connections_disconnect { id }` deletes the stored credentials and sets `status` to disconnected. The connection and its bindings stay, but integrations that use it cannot reach the external system until it is reconnected.
@@ -143,20 +146,20 @@ fertigai_mcp_servers_create {
 ```
 
 ## Integration sources
-An integration source adds its connection types, actions and function presets to the workspace catalogue.
+An integration source adds its connection types and function presets to the workspace catalogue.
 
 - `fertigai_integration_sources_catalogue` lists the sources the workspace can install (paginated): `id` (`isrc_...`), `slug`, `name`, `publisher`, `repository_url`, `latest_version_id` (`isrv_...`), `latest_version`, `installed` and `latest_version_is_newer` (an installed source has a newer approved version).
 - `fertigai_integration_sources_list` lists the installed sources (paginated): `id`, `slug`, `name`, `publisher`, `installed_version_id`, `installed_version`, `suspended` and `installed_at`. The integrations of a suspended source stop working.
 - `fertigai_integration_sources_install { source_id }` installs the newest approved version; you cannot pick another version at install. `409` when the source is already installed or suspended; `422` when it has no approved version.
-- `fertigai_integration_sources_set_version { source_id, version_id }` moves an installed source to another approved version of the same source, to upgrade or roll back. Over MCP the only version ids you can see are `latest_version_id` from the catalogue and `installed_version_id` from the list. Functions and actions already created from the source do not change. `422` for a version that is not approved.
-- `fertigai_integration_sources_uninstall { source_id }` removes its connection types, actions and presets from the catalogue; functions and actions already created from it keep working. `409` while a connection of one of its types exists: delete those connections first.
+- `fertigai_integration_sources_set_version { source_id, version_id }` moves an installed source to another approved version of the same source, to upgrade or roll back. Over MCP the only version ids you can see are `latest_version_id` from the catalogue and `installed_version_id` from the list. Functions already created from the source do not change. `422` for a version that is not approved.
+- `fertigai_integration_sources_uninstall { source_id }` removes its connection types and presets from the catalogue; functions already created from it keep working. `409` while a connection of one of its types exists: delete those connections first.
 
 ## Function presets
 `fertigai_integration_presets_list` returns `presets[]` (not wrapped in `data`): every catalogue function a script can call, with `key`, `provider`, `local_name`, `name`, `description`, `parameter_schema` and `connections` (its roles). Pass `locale` (for example `de`) for translated names and descriptions. `provider` is the connection type's slug, or `standalone` for a preset that needs no connection.
 
 A preset is not copied into a function. Use it in one of two ways:
 - attach the catalogue entry to a branch by `integration_key` (see Attaching above);
-- call it from your own function or action script (scripting.md):
+- call it from your own function's script (scripting.md):
 
 ```javascript
 export async function run(ctx) {
@@ -170,7 +173,7 @@ export async function run(ctx) {
 The provider and preset names above are examples; take them from `provider` and `local_name` in the list.
 
 ## Common mistakes
-- Looking for integrations in `fertigai_functions_list` / `fertigai_actions_list`: they are not there; use the catalogue tools.
+- Looking for integrations in `fertigai_functions_list`: they are not there; use the catalogue tools.
 - Creating a copy of an integration with `fertigai_functions_create`: unnecessary; attach by key.
 - Sending a top-level `connection_public_id`: every attachment binds through `connection_bindings` with the role name.
 - Binding a connection of the wrong type: the `connection_public_id` must come from that role's `connected` list (same `slug`).
@@ -181,4 +184,4 @@ The provider and preset names above are examples; take them from `provider` and 
 - Deleting a connection that is still bound (409), or uninstalling a source while connections of its types exist (409).
 - Inventing a source version id. Only `latest_version_id` and `installed_version_id` are known.
 
-Permissions: the catalogue, presets, connections and the integration source lists need Integrations-Manage. MCP server reads (list, get, functions) need Integrations-View; their changes and sync need Integrations-Manage. Installing, uninstalling and changing the version of a source need Integration-Sources-Manage.
+Permissions: the integration catalogue and function presets need Agents-View. The connection types, connections and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.

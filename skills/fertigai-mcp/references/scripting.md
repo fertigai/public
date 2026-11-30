@@ -1,7 +1,7 @@
-# fertig.ai script environment (functions and actions)
+# fertig.ai script environment (functions)
 
 ## Overview
-Functions and actions run the SAME sandboxed JavaScript: an ES module with a single `run(ctx)` export, executed in a sandboxed runtime targeting **ECMAScript 2020**. There is no DOM, no Node.js, no `require`, no npm imports, and no timers (`setTimeout`/`setInterval`); the only capabilities are the built-in primitives below. What differs between a function and an action is the `ctx` payload and how the return value is handled (see functions.md and actions.md).
+Every function type runs the SAME sandboxed JavaScript: an ES module with a single `run(ctx)` export, executed in a sandboxed runtime targeting **ECMAScript 2020**. There is no DOM, no Node.js, no `require`, no npm imports, and no timers (`setTimeout`/`setInterval`); the only capabilities are the built-in primitives below. What differs between the function types (`tool`, `pre_conversation`, `post_conversation`, `general`) is the `ctx` payload and what happens to the returned `data` (see functions.md).
 
 **TypeScript is accepted**: scripts may use type annotations, which are stripped before execution (types are editor-only, never enforced at runtime). Only erasable syntax is allowed - `enum`, `namespace`, constructor parameter properties, `<T>expr` assertions, and decorators are rejected at save time. Plain JavaScript works unchanged.
 
@@ -15,10 +15,10 @@ export async function run(ctx) {
 The export MUST be an async function named `run`, and the return value must be JSON-serializable. **`await` every asynchronous primitive**: if `run` returns while an outbound call (mail, http, tasks, ...) is still pending, the run fails with a "missing `await`" error.
 
 ## ctx.event: what triggered this run
-`ctx.event.type` identifies the trigger: `agent-invocation`, `mailhook` (with `hook_id`), `task-trigger` (with `trigger_id`; the task is `ctx.task`), `post-call-analysis` (actions), `manual-test` (editor/test runs, with `surface`), or `function-call` (invoked by another script, with `caller: { kind, id?, depth, params }` and a `parent` chain back to the original trigger). Extra fields sit directly on `ctx.event`.
+`ctx.event.type` identifies the trigger: `agent-invocation`, `mailhook` (with `hook_id`), `task-trigger` (with `trigger_id`; the task is `ctx.task`), `pre-conversation` (pre_conversation functions), `post-call-analysis` (post_conversation functions), `manual-test` (editor/test runs, with `surface`), or `function-call` (invoked by another script, with `caller: { kind, id?, depth, params }` and a `parent` chain back to the original trigger). Extra fields sit directly on `ctx.event`.
 
 ## Built-in primitives
-Global; the same set is available to functions and actions.
+Global; the same set is available to every function type.
 
 **HTTP**
 - `fetch(url, init?)` -> `{ status, ok, statusText, headers, body /* string */, error? }`. Low-level; `init` = `{ method?, headers?, body? }`. Never throws on network failure: you get `status: 0` with `error` set. Fixed 15 s per-request timeout.
@@ -72,7 +72,7 @@ Global; the same set is available to functions and actions.
 - `btoa(s)` / `atob(s)` / `base64Encode(s)` / `base64Decode(s)` - UTF-8-aware base64.
 
 **Workspace integrations (dynamic, per workspace)**
-- `ctx.connection` / `ctx.connections[role]`: decrypted credentials of the bound connection(s). `ctx.connections` is keyed by the role the integration, function or action declares; `ctx.connection` is the `default` role. `integrations.<provider>.<fn>(connectionPublicId, params)` -> `Promise` calls an integration from a script; connectionless ones are `integrations.standalone.<fn>(params)`.
+- `ctx.connection` / `ctx.connections[role]`: decrypted credentials of the bound connection(s). `ctx.connections` is keyed by the role the integration or function declares; `ctx.connection` is the `default` role. `integrations.<provider>.<fn>(connectionPublicId, params)` -> `Promise` calls an integration from a script; connectionless ones are `integrations.standalone.<fn>(params)`.
 - `mcp.<server>.<tool>(params)` -> `Promise`. Calls a tool on an MCP server registered in the workspace.
 
 **Not implemented (throw if called):** `sms.send`.
@@ -85,6 +85,9 @@ Global; the same set is available to functions and actions.
 - Private-network addresses are blocked for all outbound HTTP and SMTP.
 - No DOM, no Node APIs, no timers, no `require`, no npm.
 
-## ctx and return shape differ by script type
-- **Function**: `ctx` is param-centric (`ctx.params`, plus `event` and, when applicable, `connection`, `conversation_id`, `agent_id`, `mail`, `task`). It MUST return `{ status: <int 100-599>, data: <any> }`. See functions.md.
-- **Action**: `ctx` is conversation-centric (`conversation`, `transcript`, `summary`, `classification`, `variables`, `workspace`, `params`, `event`). Its return value is stored verbatim, with no required shape. See actions.md.
+## ctx and return shape differ by function type
+Every type returns `{ status: <int 100-599>, data: <any> }`. functions.md (Types) has each type's full `ctx` and what happens to `data`:
+- **`tool`**: `ctx.params`, `event`, `connection(s)`, and `conversation_id` / `agent_id` when an agent calls it.
+- **`pre_conversation`**: the conversation about to start (channel, caller and called number, variables); `data` is the pre-conversation output.
+- **`post_conversation`**: the finished conversation (`conversation`, `transcript`, `summary`, `classification`, `variables`, `workspace`), plus `params` and `event`.
+- **`general`**: `ctx.params` and `event`, plus `mail` for a mail hook and `task` for a task trigger.

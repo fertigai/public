@@ -11,18 +11,18 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | Tool | Args | Notes |
 |---|---|---|
 | `fertigai_workspace_get` | none | the workspace's id and slug, your user id and your role. Any workspace member. |
-| `fertigai_members_list` | `search?`, `role?`, `status?`, `group?` | members and pending invites, in one page. Team-View. |
-| `fertigai_members_get` | `member_id` | one member (`usr_...`) or pending invite (`wsi_...`). Team-View. |
-| `fertigai_groups_list` | none | team groups, each with its members. Groups-View. |
-| `fertigai_roles_list` | none | roles and their permission keys. Roles-View. |
+| `fertigai_members_list` | `search?`, `role?`, `status?`, `group?` | members and pending invites, in one page. Any workspace member; pending invites only with the Members & roles admin permission. |
+| `fertigai_members_get` | `member_id` | one member (`usr_...`) or pending invite (`wsi_...`). Any workspace member; without Members & roles a pending invite is `404`. |
+| `fertigai_groups_list` | none | team groups, each with its members. Any workspace member. |
+| `fertigai_roles_list` | none | roles and their permission keys. Any workspace member. |
 | `fertigai_permissions_list` | none | the permission catalogue roles are made of. Any workspace member. |
-| `fertigai_api_keys_list` | `cursor?`, `page_size?` | API key metadata, never the key. API-Keys-Manage, signed-in user only (see below). |
-| `fertigai_api_keys_get` | `id` | one API key's metadata (`wak_...`). API-Keys-Manage, signed-in user only. |
-| `fertigai_products_list` | none | the products a member can hold a license for. Licenses-View. |
-| `fertigai_licenses_list` | none | the workspace's product licenses and their seat counts. Licenses-View. |
+| `fertigai_api_keys_list` | `cursor?`, `page_size?` | API key metadata, never the key. API keys & developer admin permission, signed-in user only (see below). |
+| `fertigai_api_keys_get` | `id` | one API key's metadata (`wak_...`). API keys & developer admin permission, signed-in user only. |
+| `fertigai_products_list` | none | the products a member can hold a license for. Members & roles admin permission. |
+| `fertigai_licenses_list` | none | the workspace's product licenses and their seat counts. Members & roles admin permission. |
 | `fertigai_chat_models_list` | `cursor?`, `page_size?` | enabled chat models. Needs the Chat product. |
-| `fertigai_billing_plan_get` | none | the billing plan. Billing-View. |
-| `fertigai_billing_usage_get` | `period_start?`, `period_end?` | usage counters for a period. Billing-View. |
+| `fertigai_billing_plan_get` | none | the billing plan. Billing admin permission. |
+| `fertigai_billing_usage_get` | `period_start?`, `period_end?` | usage counters for a period. Billing admin permission. |
 
 ## Workspace
 `fertigai_workspace_get` returns who you are in the targeted workspace:
@@ -80,24 +80,36 @@ The list always comes back as one page: `has_more` is `false` and `cursor` is ig
 `color` (`#rrggbb`) and `icon` (an icon name) can be empty. Groups contain members only, never pending invites.
 
 ## Roles and the permission catalogue
-- `fertigai_roles_list` returns every role, unpaginated: `id` (`role_...`), `key` (the system roles are `owner`, `admin`, `editor`, `viewer`), `name`, `description`, `is_system`, `permission_keys` (for example `billing.manage`), `members_count`, `created_at`, `updated_at`.
+- `fertigai_roles_list` returns every role, unpaginated: `id` (`role_...`), `key` (the system roles are `owner`, `admin`, `editor` (shown as Member) and `viewer`), `name`, `description`, `is_system`, `permission_keys` (for example `billing.manage`), `members_count`, `created_at`, `updated_at`.
 - `fertigai_permissions_list` returns the catalogue that `permission_keys` come from, grouped:
 ```json
 {
   "data": {
     "groups": [
       {
+        "key": "agents",
+        "label": "Agents",
+        "tier": "user",
+        "description": "See or build agents, functions and knowledge bases",
+        "permissions": [
+          { "key": "agents.view", "label": "View", "description": "" },
+          { "key": "agents.edit", "label": "Edit", "description": "" }
+        ]
+      },
+      {
         "key": "billing",
         "label": "Billing",
+        "tier": "admin",
+        "description": "Plan, usage and invoices",
         "permissions": [
-          { "key": "billing.view", "label": "View billing", "description": "..." }
+          { "key": "billing.manage", "label": "On", "description": "" }
         ]
       }
     ]
   }
 }
 ```
-A group's `key` is the prefix of its permission keys. Use the catalogue to explain in plain words what a role can do: match each of the role's `permission_keys` to its `label`.
+A group is one row of the portal's role editor. `tier` is `user` for a product area with levels (None, View, Edit or Use; a higher level includes the lower ones) and `admin` for an on/off admin permission. Use the catalogue to explain in plain words what a role can do: match each of the role's `permission_keys` to its group's `label` and its level's `label`, for example "Agents: Edit" or "Billing".
 
 ## API keys (metadata only)
 `fertigai_api_keys_list` (newest first, every status, paginated) and `fertigai_api_keys_get` return metadata only:
@@ -109,7 +121,7 @@ A group's `key` is the prefix of its permission keys. Use the catalogue to expla
 
 No tool ever returns the key itself. Creating, rotating and revoking API keys stay in the portal.
 
-**These two tools work only when the MCP client is connected as a signed-in user** (an OAuth connection, per-workspace or org-wide) that has API-Keys-Manage. On a connection authenticated with a workspace API key (`wsk_...`), both tools always fail with `403`, whatever that key's role: an API key cannot read API keys. `fertigai_whoami` tells you which you have: `principal.kind` is `"user"` or `"api_key"`. On an API key connection, do not retry; tell the user to look in the portal or to connect as a user.
+**These two tools work only when the MCP client is connected as a signed-in user** (an OAuth connection, per-workspace or org-wide) that has the API keys & developer admin permission. On a connection authenticated with a workspace API key (`wsk_...`), both tools always fail with `403`, whatever that key's role: an API key cannot read API keys. `fertigai_whoami` tells you which you have: `principal.kind` is `"user"` or `"api_key"`. On an API key connection, do not retry; tell the user to look in the portal or to connect as a user.
 
 ## Products and licenses
 - `fertigai_products_list` returns `data.products[]`: `key` (for example `agents`, `chat`, `tasks`, `telephony`), `label`, `description`.
@@ -137,9 +149,9 @@ Changing the plan stays in the portal.
 
 ## Permissions
 - Workspace and permission catalogue: any workspace member.
-- Members and invites: Team-View. Groups: Groups-View. Roles: Roles-View.
-- API keys: API-Keys-Manage, on a signed-in user connection only.
-- Products and licenses: Licenses-View. Billing plan and usage: Billing-View.
+- Members, groups and roles: any workspace member. Pending invites: the Members & roles admin permission.
+- API keys: the API keys & developer admin permission, on a signed-in user connection only.
+- Products and licenses: the Members & roles admin permission. Billing plan and usage: the Billing admin permission.
 - Chat models: the Chat product.
 
 A call without the permission returns `isError: true` with `403: forbidden`.
