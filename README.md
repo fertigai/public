@@ -10,7 +10,7 @@ One [Agent Skill](https://agentskills.io): `skills/fertigai-mcp`. Its `SKILL.md`
 |---|---|
 | `agents.md` (+ `agents-workflow.md`) | Creating and configuring agents, branches, the conversation workflow graph, and setting groups |
 | `attachments.md` | Attaching functions, system tools (transfer settings and transfer rules included), and knowledge bases to a branch or workflow node |
-| `knowledge-base.md` | Knowledge base folders and file uploads (up to 5 MB), renaming, moving and deleting items |
+| `knowledge-base.md` | Knowledge base folders and file uploads (up to 5 MB), renaming, moving and deleting items, dynamic folders that a script keeps in sync on a schedule, with test runs, manual runs and a run history, and storage usage |
 | `functions.md` | Typed JavaScript functions: tools agents call, pre- and post-conversation functions, and general functions for mail hooks, task triggers and schedules |
 | `scripting.md` | The shared JavaScript/TypeScript environment for every function type: `run(ctx)`, built-in primitives, limits |
 | `integrations.md` | The integration catalogue and function presets, connections (credentials, write-only), remote MCP servers whose tools become functions, and installing integration sources |
@@ -18,7 +18,7 @@ One [Agent Skill](https://agentskills.io): `skills/fertigai-mcp`. Its `SKILL.md`
 | `custom-objects.md` | Custom object types and records (fields, lookups, filters), contacts, finding and merging duplicate contacts |
 | `mail-templates.md` | Reusable HTML email templates |
 | `webhooks-and-mail-hooks.md` | Outbound webhooks (events, signature verification, test sends, delivery log and retries) and inbound mail hooks that run a function per received email |
-| `secrets.md` | Workspace secrets (write-only) |
+| `secrets.md` | Workspace secrets (write-only): static values, and dynamic secrets whose value a script refreshes on a schedule, with test runs, manual runs and a run history |
 | `conversations.md` | Reading and searching conversation history, flagging conversations, their workflow route and post-conversation function runs |
 | `telephony.md` | Phone numbers and number blocks, routing them to agents or call flows, call flows, call queues, audio prompts, opening hours and holidays |
 | `sip-trunks.md` | Creating, replacing and deleting SIP trunks from a provider template or by hand, placing test calls, and checking whether a trunk is registered or reachable, and healthy |
