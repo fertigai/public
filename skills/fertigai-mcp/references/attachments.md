@@ -41,7 +41,7 @@ Reading and re-sending both is the safe default. Because each section is a full 
 ## FunctionAttachmentInput fields
 | Field | Type | Notes |
 |---|---|---|
-| `function_id` | string | the function's public id (`fn_...`), for a user-defined function |
+| `function_id` | string | the function's public id (`fn_...`), for a user-defined function of type `tool` (another type is a `422`, functions.md) |
 | `system_tool_type` | string | one of the built-in tool slugs from `fertigai_system_tools_list`: currently `end_call`, `language_detection`, `transfer_to_number`, `transfer_to_agent`. Exactly one of `function_id`, `system_tool_type`, `integration_key` must be set |
 | `integration_key` | string | the catalogue key of an integration function (integrations.md) |
 | `label` | string | integration attachments only: shown instead of the catalogue name, max 80 chars |
@@ -256,4 +256,4 @@ fertigai_agent_branch_configure {
 - A transfer rule `*` meant as "every number": `*` is not a wildcard. Use `default_action` instead.
 - A national-format rule for a number outside Germany: a single leading `0` is read as `+49`. Write the country code.
 
-Writes need Integrations-Manage for the `attachments` section and Agents-Edit for the `config` section (both, when a call sends both).
+Writes to the `attachments` and the `config` section need Agents-Edit. Adding, changing or removing a `connection_bindings` entry or a `Secret` parameter value, or changing an attachment that holds them, also needs Integrations. Sending an unchanged attachment back does not, and neither does detaching.

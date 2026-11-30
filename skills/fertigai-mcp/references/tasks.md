@@ -8,7 +8,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 ## Concepts
 - **Task type** (`tty_...`): `key` (2 to 5 uppercase letters or digits, starting with a letter, immutable), `name`, `description`, `statuses`, `default_status_id`, the selected `fields`, and `private`. Tasks of a type are numbered per type and addressed as `KEY-n` (for example `SUP-12`).
 - **Statuses**: `[{ id, label, category, color? }]`. `category` is one of `NEW`, `OPEN`, `PENDING`, `SOLVED`, `CLOSED` (responses return it uppercase). Omit `id` (or send `""`) on a new status and the server generates an `sts_...` id. A type needs at least one status; a status still used by tasks cannot be removed.
-- **Private types**: an open type is visible to everyone with Tasks access. A private type, and its tasks, are visible only to its members and to Tasks-Admin. The creator of a private type becomes its first member; replace the member list with `fertigai_task_types_set_members`.
+- **Private types**: an open type is visible to everyone with Tasks access. A private type, and its tasks, are visible only to its members and to holders of the Data structure admin permission. The creator of a private type becomes its first member; replace the member list with `fertigai_task_types_set_members`.
 - **Field library** (`tfd_...`): workspace-wide fields that types select as `fields: [{ field_id, required }]` (list order is form order). Each field has a `key` and a `type` (both immutable), a `label`, and optional `help_text`, `placeholder`, `default`, and `config`. `type` is one of `SHORT_TEXT`, `LONG_TEXT`, `NUMBER`, `DATE`, `DATE_TIME`, `DROPDOWN`, `MULTI_SELECT`, `CHECKBOX`, `EMAIL`, `PHONE`, `USER` (value: a `usr_...` id), `CONTACT` (value: a `con_...` id). `DROPDOWN` and `MULTI_SELECT` need `config.options` (`[{ value, label }]`); an option that tasks still use cannot be removed.
 - **Labels** (`tlb_...`): `name` (unique, case-insensitive) and an optional `color`. Labels are archived, never deleted.
 - **Task** (`tsk_...`): `title`, markdown `description`, `status_id`, `priority` (`NONE`, `URGENT`, `HIGH`, `MEDIUM`, `LOW`), an assignee user and/or an assigned group, a requester (a workspace member or a contact, not both), an optional `parent` task, field values, labels, free-form `tags`, and a `source` (`EMAIL`, `SMS`, `WHATSAPP`, `WEB`, `PHONE`). Field values are written keyed by field **key**; responses return `field_values` keyed by field **id** (`tfd_...`).
@@ -120,7 +120,7 @@ Only `title` is required. Without `type_id` (a `tty_...` id or a type key) the t
 - Labels, tags and linked conversations change only through the `_add`/`_remove` and `_link`/`_unlink` lists; there is no `label_ids` or `tags` on update.
 
 ## Deleting a task
-`fertigai_tasks_delete` is permanent: the task disappears from every list and cannot be restored, and an agentic worker run on it is cancelled. It needs Tasks-Admin. To keep a task but close it, set a `CLOSED` status instead.
+`fertigai_tasks_delete` is permanent: the task disappears from every list and cannot be restored, and an agentic worker run on it is cancelled. It needs Tasks-Edit and the Data structure admin permission. To keep a task but close it, set a `CLOSED` status instead.
 
 ## Activity
 `fertigai_tasks_events` lists a task's timeline, oldest first; follow `next` to read on. Each event has a `kind` (`CREATED`, `COMMENT`, `CHANGED`, `RELATION`, `CONVERSATION`, `LEGACY_PUBLIC_REPLY`, `TRIGGER`), `author_kind`, `author`, `body` (comments) and `data` (what changed). Events that name a task you cannot see are redacted.
@@ -131,7 +131,7 @@ Only `title` is required. Without `type_id` (a `tty_...` id or a type key) the t
 - `DUPLICATE_OF` and `DUPLICATED_BY` close the duplicate when its type has a `CLOSED` status.
 - It returns the task with its `relations`, each with a `trl_...` id. `fertigai_tasks_get` returns them too; there is no separate list tool.
 - `fertigai_tasks_relations_delete { ref, relation_id }` works from either task of the relation.
-- An unknown kind, a task related to itself, or another task that is missing or hidden from you is a `422`; a relation that already exists is a `409`. Both tools need Tasks-Manage.
+- An unknown kind, a task related to itself, or another task that is missing or hidden from you is a `422`; a relation that already exists is a `409`. Both tools need Tasks-Edit.
 
 ## Subscriptions
 `fertigai_tasks_subscribe` and `fertigai_tasks_unsubscribe` add or remove you as a subscriber to a task's notifications. They need a user identity (an OAuth connection); an API key gets `422` (`API keys cannot subscribe`). Seeing the task is enough; no manage permission is needed.
@@ -146,10 +146,10 @@ A view is a saved, cross-type filter and layout over the workspace's tasks (`tvw
   "display": { "layout": "BOARD", "group_by": "STATUS_CATEGORY", "order_by": "LAST_ACTIVITY_AT", "order_dir": "DESC", "show_properties": [], "show_subtasks": false }
 }
 ```
-- `visibility`: `PRIVATE` (the default, only you see it) or `SHARED`. An API key cannot create a private view (`422`). Creating a shared view, changing a shared view, or changing the visibility needs Tasks-Manage.
+- `visibility`: `PRIVATE` (the default, only you see it) or `SHARED`. An API key cannot create a private view (`422`). Creating a shared view, changing a shared view, or changing the visibility needs Tasks-Edit.
 - `filters`: `types` (`tty_...` ids or keys), `status_categories`, `statuses` (`sts_...`; needs exactly one entry in `types`), `priorities`, `assignees` (`usr_...`, `grp_...`, `ME`, `NONE`), `requesters` (`usr_...`, `con_...`), `labels` (`tlb_...`), `tags`, and `fields` (`{ "<field key>": <value> }`). Each list matches any of its entries; different keys must all match.
 - `display`: `layout` `LIST` or `BOARD`; `group_by` `STATUS_CATEGORY`, `STATUS`, `PRIORITY`, `ASSIGNEE` or `TYPE` (required for `BOARD`); optional `sub_group_by` from the same list; `order_by` `LAST_ACTIVITY_AT`, `CREATED_AT`, `PRIORITY`, `NUMBER` or `TITLE`; `order_dir` `ASC` or `DESC`; `show_properties`; `show_subtasks`.
-- `fertigai_task_views_update` is a full replace; `"visibility": ""` keeps the current visibility. Deleting a shared view needs Tasks-Manage.
+- `fertigai_task_views_update` is a full replace; `"visibility": ""` keeps the current visibility. Deleting a shared view needs Tasks-Edit.
 - Someone else's private view is a `404`.
 
 ## Editing pattern
@@ -212,9 +212,9 @@ A trigger runs its actions on a task when its conditions match. Triggers are eva
 - `AddSubscriber`: exactly one of `user_id` and `group_id` (a group subscribes its current members).
 - `SendEmail`: a plain-text email to the task's requester (the contact's or member's email), subject `Re: <title> [<task id>]`. It is skipped, with an error on the task's timeline, when the requester has no email, the task's source is not `EMAIL` (a task without a source counts as email), or the body is empty.
 - `CreateTask`: `task` takes the `fertigai_tasks_create` body. `"parent": "{{id}}"` makes the new task a sub-task of the triggering one. A trigger creates at most one task per triggering task.
-- `RunFunction`: `function` is a `fn_...` id, `input` holds the function's parameters, and `connection_bindings` (`[{ "role", "connection_public_id" }]`) binds each connection role the function declares. The function runs with `ctx.event.type` `"task-trigger"` and receives the task as `ctx.task` (see functions.md).
+- `RunFunction`: `function` is the `fn_...` id of a `general` function (another type is a `422`, functions.md), `input` holds the function's parameters, and `connection_bindings` (`[{ "role", "connection_public_id" }]`) binds each connection role the function declares. The function runs with `ctx.event.type` `"task-trigger"` and receives the task as `ctx.task` (see functions.md).
 
-**Testing a trigger**: `fertigai_task_triggers_test` evaluates an unsaved trigger against a hypothetical task. Nothing is written or sent. It needs Tasks-Manage.
+**Testing a trigger**: `fertigai_task_triggers_test` evaluates an unsaved trigger against a hypothetical task. Nothing is written or sent. It needs Tasks-Edit.
 ```json
 {
   "run_on": "UPDATED",
@@ -234,8 +234,8 @@ A trigger runs its actions on a task when its conditions match. Triggers are eva
 
 ## Permissions
 - Every tool needs the **Tasks** product and the Tasks-View permission.
-- Creating or changing tasks, types, fields, labels and triggers needs Tasks-Manage. The trigger tools need it for reads too.
-- Tasks-Admin also sees every private task type and its tasks, and is needed to delete a task. An API key needs it to create a private type.
+- Creating or changing tasks, types, fields, labels and triggers needs Tasks-Edit. The trigger tools need it for reads too. A trigger with a `RunFunction` action that has `connection_bindings`, including bindings sent back unchanged, also needs Integrations.
+- The Data structure admin permission also sees every private task type and its tasks, and deleting a task needs it on top of Tasks-Edit. An API key needs it to create a private type.
 - A private type, or a task of one, that the caller cannot see returns `404`.
 
 ## Migrated tickets

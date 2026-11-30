@@ -117,10 +117,10 @@ Seconds. `max_duration` auto-hangs up; `silence_timeout` re-prompts after silenc
 { "classification": { "enabled": true, "categories": [ { "public_id", "key", "name", "options": [], "description" } ] },
   "extracted_variables": { "enabled": true, "variables": [ { "public_id", "key", "name", "type", "description" } ] },
   "summary": { "enabled": true, "prompt_enabled": false, "prompt": "" },
-  "actions_enabled": true }
+  "actions_enabled": true }   // read-only
 ```
 - `extracted_variables[].type`: `ANY` | `STRING` | `NUMBER` | `BOOLEAN` | `ENUM`.
-- `actions_enabled` triggers configured post-call actions after the call.
+- `actions_enabled` is read-only: true while the branch has post-conversation functions (agents.md, Post-conversation). A value you send is ignored.
 - Each category and variable carries a `public_id`. Echo it back UNCHANGED on edit: the save reconciles by `public_id`, so a category or variable whose `public_id` is missing from the payload is deleted (and its stored classification history is dropped). Leave `public_id` empty only for a genuinely new category or variable.
 
 ### security
@@ -155,7 +155,7 @@ Values shown are the defaults (an omitted `gdpr` block keeps them; a present blo
 - `enabled` is the master switch. While it is `false` the other fields are kept but have no effect.
 - `caller_number` (default `true`) removes the caller's number from the stored conversation; `called_number` (default `false`) removes the number that was called. These two govern the stored number fields only: a phone number spoken in the conversation or passed as a tool argument is covered by the `contact_number` entity.
 - `entities` is an allow list of the entity paths anonymized in the transcript, tool-call arguments and results, the summary, and dynamic variables. An entity that is not listed is NOT anonymized. List only the entities you really need: anonymization accuracy decreases as more entities are selected. Unknown or duplicate paths are rejected with `422`.
-- Anonymization runs after the call ends, and post-call analysis (summary, classification, extracted variables, actions) runs on the anonymized conversation. A conversation's `anonymized` flag means the branch's anonymization options were applied, so with every entity off, the transcript is stored as spoken.
+- Anonymization runs after the call ends, and post-call analysis (summary, classification, extracted variables, then the post-conversation functions) runs on the anonymized conversation. A conversation's `anonymized` flag means the branch's anonymization options were applied, so with every entity off, the transcript is stored as spoken.
 - `anonymize_data` is deprecated. It is still accepted on write and still returned on read, mirroring `anonymization.enabled`, and `anonymization.enabled` wins when both are sent. It will be removed, so use `anonymization.enabled`.
 
 The 46 valid entity paths, grouped by prefix:

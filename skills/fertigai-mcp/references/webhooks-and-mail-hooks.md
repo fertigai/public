@@ -3,7 +3,7 @@
 ## Overview
 Two ways to connect the workspace to other systems by HTTP and email:
 - **Webhooks** (`wh_...`): outbound. The workspace POSTs a signed JSON event to your `https` URL each time a subscribed event happens. Every send is recorded as a **delivery** (`whd_...`) with its status and retries.
-- **Inbound mail hooks** (`mhk_...`): inbound. Each hook gives the workspace an email address; every email sent to it runs one of the workspace's functions. Each received email is recorded as a mail hook delivery (`mhdl_...`).
+- **Inbound mail hooks** (`mhk_...`): inbound. Each hook gives the workspace an email address; every email sent to it runs one of the workspace's `general` functions (functions.md). Each received email is recorded as a mail hook delivery (`mhdl_...`).
 
 The **signing secret** of a webhook is never returned over MCP, also not by `fertigai_webhooks_create`. Read and rotate it in the portal's webhook settings. There are no MCP tools for it.
 
@@ -105,10 +105,10 @@ function verifyWebhook(secret, headers, rawBody) {
 }
 ```
 
-The signing secret is shown and rotated only in the portal. Never put it in a function, an action or a chat with the assistant; store it on the receiving side.
+The signing secret is shown and rotated only in the portal. Never put it in a function or a chat with the assistant; store it on the receiving side.
 
 ### Test send
-`fertigai_webhooks_test` sends one `webhook.test` event to that webhook now, also when the webhook is disabled or not subscribed to `webhook.test`. No other webhook receives it. The call waits for the first attempt and returns the recorded delivery with `status`, `last_status_code`, `last_error`, `payload` and `last_response_body`. A failed test delivery is then retried on the normal schedule. Test sends share a per-user rate limit with function and action tests; over the limit the call returns `429`.
+`fertigai_webhooks_test` sends one `webhook.test` event to that webhook now, also when the webhook is disabled or not subscribed to `webhook.test`. No other webhook receives it. The call waits for the first attempt and returns the recorded delivery with `status`, `last_status_code`, `last_error`, `payload` and `last_response_body`. A failed test delivery is then retried on the normal schedule. Test sends share a per-user rate limit with function tests; over the limit the call returns `429`.
 
 ### Delivery statuses and retries
 | Status | Meaning |
@@ -183,8 +183,8 @@ fertigai_mail_hooks_create {
 ```
 
 ## Permissions
-- Webhooks: reads (list, get, event types, deliveries) need Integrations-View; create, update, delete and test need Integrations-Manage.
-- Mail hooks: any workspace member can read them; create, update and delete need Integrations-Manage.
+- Webhooks: reads (list, get, event types, deliveries) need Agents-View; create, update, delete and test need Integrations.
+- Mail hooks: reads need Agents-View; create, update and delete need Agents-Edit.
 
 ## Deleting
 Deletes are permanent; there is no restore.

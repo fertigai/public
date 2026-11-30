@@ -1,7 +1,7 @@
 # Managing functions (fertigai_functions_*)
 
 ## Overview
-A **function** is a reusable custom tool (JavaScript) that an agent can call during a conversation. It has a name, a description (what the model sees), a parameter schema, and a `script` (or a `visual_graph` or an `http_request`). Functions can optionally declare connection roles for external credentials.
+A **function** is a reusable script (JavaScript) with a name, a description, a parameter schema, and a `script` (or a `visual_graph` or an `http_request`). Every function has one **type** that decides where it runs: an agent calls a `tool` function during a conversation, a `pre_conversation` function runs before a call or chat starts, a `post_conversation` function runs after the conversation, and a `general` function runs from mail hooks, task triggers, schedules, keys and other scripts (see Types below). Functions can optionally declare connection roles for external credentials.
 
 Functions generated from a workspace's external MCP servers are listed with `source: "mcp"` (see MCP server functions below); ready-made integrations are a separate catalogue (integrations.md).
 
@@ -10,12 +10,12 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 ## Tools
 | Tool | Args |
 |---|---|
-| `fertigai_functions_list` | `search?`, `source?` (`custom` default, `mcp`, `all`), `cursor?`, `page_size?` |
+| `fertigai_functions_list` | `search?`, `source?` (`custom` default, `mcp`, `all`), `type?`, `cursor?`, `page_size?` |
 | `fertigai_functions_get` | `id` |
-| `fertigai_functions_create` | `name`, `description`, `style`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?` |
-| `fertigai_functions_update` | `id`, `name`, `description`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?`, `usage_fixes?`, `dry_run?` |
+| `fertigai_functions_create` | `name`, `description`, `style`, `type`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?` |
+| `fertigai_functions_update` | `id`, `name`, `description`, `type?`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?`, `usage_fixes?`, `dry_run?` |
 | `fertigai_functions_delete` | `id` |
-| `fertigai_functions_test` | `script?`, `parameter_schema`, `parameter_values`, `ctx_params?`, `function_id?`, `connection_bindings?`, `visual_graph?`, `http_request?` |
+| `fertigai_functions_test` | `script?`, `parameter_schema`, `parameter_values`, `ctx_params?`, `function_id?`, `conversation_public_id?` or `script_ctx?` (post_conversation), `connection_bindings?`, `visual_graph?`, `http_request?` |
 | `fertigai_function_usages` | `id` |
 | `fertigai_function_keys_list` | `function_id`, `attached_function_id?` |
 | `fertigai_function_keys_delete` | `function_id`, `key_id` |
@@ -28,25 +28,49 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 | `fertigai_scheduled_functions_delete` | `id` |
 
 ## Fields
+- `type`: `tool`, `pre_conversation`, `post_conversation` or `general` (see Types). Required on `create`; on `update` omit it to keep the type. Responses return it as a number: `1` tool, `2` pre_conversation, `3` post_conversation, `4` general; the server also accepts that number, so a read can be sent back as it is (the tool schema lists only the names).
 - `style`: integer. `1` = Script (a JavaScript function, the common case), `2` = Visual (the drag-and-drop builder, which uses `visual_graph` instead of `script`), `3` = HTTP (one HTTP request; `http_request` instead of `script`, see HTTP functions below).
 - `parameter_schema`: the arguments the agent must supply, `{ "parameters": [{ "key", "description", "type", "required" }] }`. `key` is lowercase letters, digits and underscores, starting with a letter, max 32 characters. `type` is an integer: `1` string, `2` boolean, `3` integer, `4` number, `5` object (nested `properties`, a list of parameters), `6` array (`item_schema`, one parameter). `enum_values` restricts a string or integer. Send `{ "parameters": [] }` when the function takes no arguments.
 - `script`: the JavaScript module (see the return contract below).
 - `connections`: the connection roles the script reads, `[{ "role", "slug", "required" }]`, at most 8. `role` is lowercase letters, digits and underscores, max 32 characters; `slug` is a connection type from the workspace's connection catalogue; a non-empty list must contain a required `default` role. The script reads `ctx.connections[role]`, and `ctx.connection` is the `default` role. Omit it or send `[]` when the function needs no connection. Responses return `connections` in the catalogue entry shape, with the `connected` candidates for each role (integrations.md).
 - `style` is immutable, so `update` does not take it.
 
-## The function `ctx`
-A function's `ctx` is param-centric:
-```
-{ params: { /* the typed arguments, matching parameter_schema */ },
-  event: { type: "agent-invocation" | "mailhook" | "task-trigger" | "manual-test" | "function-call", ... },
-  connection?: { /* the default role's credentials */ }, connections?: { [role]: { /* credentials */ } },
-  conversation_id?: "conv_...",   // present when an agent calls it mid-call
-  agent_id?: "agt_..." }
-```
-It has NO transcript or conversation history (that is the action `ctx`; see actions.md). Mail-hook runs additionally receive `ctx.mail` (the inbound message) and task-trigger runs receive `ctx.task`: `{ id, key, number, type_id, title, status_id, status_category, priority, source, tags, label_ids }`. They also receive `ctx.ticket`, a legacy view of the same task for scripts written for ticket triggers (`priority` reads `"normal"` for `NONE` and `MEDIUM`, and the source is `channel`); new scripts read `ctx.task`. `ctx.event` carries the trigger detail (see scripting.md).
+## Types
+| `type` | Runs | Where you use it |
+|---|---|---|
+| `tool` | when an agent calls it during a conversation (branch or workflow node attachment) | `fertigai_agent_branch_configure` (attachments.md) |
+| `pre_conversation` | before an inbound call or a chat starts | `fertigai_agent_branch_pre_conversation_functions_replace` (agents.md) |
+| `post_conversation` | once per conversation after post-call analysis, all of a branch's in parallel | `fertigai_agent_branch_post_conversation_functions_replace` (agents.md) |
+| `general` | from a mail hook, a task trigger's `RunFunction`, a scheduled run, a standalone key, or another script (`functions.invoke`, `functions.schedule`, the visual `call_function` node) | `fertigai_mail_hooks_*` (webhooks-and-mail-hooks.md), task triggers (tasks.md), `fertigai_scheduled_functions_create` |
 
-## The return contract (strict)
-A function MUST return `{ status: <integer 100-599>, data: <any JSON> }`. `status` becomes the HTTP status the caller or agent sees; `data` becomes the raw JSON response body (no wrapping envelope). Returning any other shape fails as `502 function-invalid-return-shape`. A thrown error surfaces as `500`, a timeout as `504`.
+- A slot accepts only its type. Attaching a function of another type as a tool, to the pre- or post-conversation list, to a mail hook, a task trigger or a standalone key fails with `422: <fn_...> is a <type> function; this needs a <type> function`. Integration presets carry a type too (integrations.md).
+- Pick the type when you create the function. `fertigai_functions_update { type }` changes it only while every use fits the new type; otherwise it fails with `422: the function has <n> use(s) that don't fit the new type`. `fertigai_function_usages { id }` lists the uses; move or detach the ones that don't fit first.
+- Calls between scripts target `general` functions: the callee gets only `params`, so no other type would get the `ctx` it expects. A call to another type still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets a non-general function already fails. Put shared logic in a general function that thin typed functions call.
+
+## `ctx` and return value per type
+Every type gets `ctx.params` (the arguments, matching `parameter_schema`), `ctx.event` (what triggered the run, see scripting.md) and, when roles are declared, `ctx.connection` (the `default` role's credentials) and `ctx.connections[role]`. On top of that:
+- **`tool`**: `conversation_id` and `agent_id` when an agent calls it mid-conversation; `event.type` is `agent-invocation`. No transcript or conversation history.
+- **`pre_conversation`**: the conversation about to start (channel, direction, call or conversation id, caller and called number, variables); `event.type` is `pre-conversation`. agents.md (Pre-conversation) lists what its `data` can set.
+- **`post_conversation`**: the finished conversation; `event.type` is `post-call-analysis`:
+  ```
+  { conversation: { id, duration_ms, started_at, ended_at, caller: { number, called_number }, agent: { id, name },
+                  call_outcome, ended_by },   // call_outcome and ended_by: a string or null
+    transcript: [ { role: "agent"|"user", content, time_in_call_secs, sort_order, tool_calls: [...] } ],
+    summary: "...", classification: { "<category_key>": "<value>" }, variables: { "<key>": "<value>" },
+    workspace: { id, slug }, params, event, connection?, connections? }
+  ```
+  `conversation.normalize(ctx)` (scripting.md) renders the transcript into readable lines.
+- **`general`**: `ctx.event.type` says which trigger ran it, and each trigger adds its payload: `mailhook` adds `ctx.mail` (the inbound message), `task-trigger` adds `ctx.task`: `{ id, key, number, type_id, title, status_id, status_category, priority, source, tags, label_ids }` (plus `ctx.ticket`, a legacy view of the same task for scripts written for ticket triggers: `priority` reads `"normal"` for `NONE` and `MEDIUM`, the source is `channel`; new scripts read `ctx.task`), and `function-call` carries the calling chain in `ctx.event`.
+
+Every type returns the same envelope, `{ status: <integer 100-599>, data: <any JSON> }`; only what happens to `data` differs:
+| `type` | `data` | A non-2xx `status` |
+|---|---|---|
+| `tool` | goes to the model as the tool result; response assignments apply (attachments.md) | the agent sees the error |
+| `pre_conversation` | the pre-conversation output (agents.md) | the function is skipped |
+| `post_conversation` | kept in the run history; nothing reads it | the run shows as failed |
+| `general` | returned to an `invoke` or key caller | mail hook, task trigger and scheduled runs show as failed |
+
+For `tool` and `pre_conversation` any other shape fails as `502 function-invalid-return-shape`. For `post_conversation` and `general` a wrong shape still counts as a success for now, but the run history shows "Invalid return", and it will become a failure: always return the envelope. A thrown error surfaces as `500`, a timeout as `504`.
 
 ## HTTP functions
 A style `3` function is one HTTP request, described by `http_request` (send it on `create`, `update` and `test`, and send no `script`). Enums are integers:
@@ -71,7 +95,17 @@ Every `url`, query and header value, auth value and body `content` is a template
 | `{{connections.<role>.<field>}}` | a field of a named connection role |
 | `{{secrets.<NAME>}}` | a workspace secret |
 
-Spaces inside the braces are allowed (`{{ params.x }}`); segments are `[A-Za-z_][A-Za-z0-9_]*`, `params.*` may nest (`params.a.b`), `connection.*` and `secrets.*` take exactly one field, `connections.*` takes role and field, `summary` and `transcript` take none. An unknown root, a missing field or an unclosed `{{` fails with the field path.
+A `post_conversation` function can also template the conversation:
+| Placeholder | Resolves to |
+|---|---|
+| `{{conversation.<field>}}` | a conversation field, e.g. `conversation.caller.number` |
+| `{{summary}}` | the call summary (takes no field) |
+| `{{transcript}}` | the transcript as readable lines (takes no field) |
+| `{{variables.<key>}}` | a conversation variable |
+| `{{classification.<key>}}` | a classification value |
+| `{{workspace.<field>}}` | `workspace.id` or `workspace.slug` |
+
+Spaces inside the braces are allowed (`{{ params.x }}`); segments are `[A-Za-z_][A-Za-z0-9_]*`, `params.*` may nest (`params.a.b`), `connection.*` and `secrets.*` take exactly one field, `connections.*` takes role and field. An unknown root, a missing field or an unclosed `{{` fails with the field path.
 
 Encoding: placeholders in the URL and in query values are URL-encoded, except a `connection.*`, `connections.*` or `secrets.*` placeholder that starts the URL (a base URL such as `{{connection.base_url}}/tickets`), which is inserted as-is (any other placeholder there is rejected at save with an error on `url`); header, auth and text-body values are inserted as text (objects as JSON). A query row whose value resolves to the empty string is left out, so optional parameters stay optional. In a JSON body every placeholder must sit inside a JSON string; a string that is exactly one placeholder passes the value through with its type (numbers, booleans, objects, and an unset value drops the key), while mixed text is stringified. Placeholders are not allowed in JSON keys.
 
@@ -89,15 +123,17 @@ When a function is called, an optional parameter (`required: false`) may be omit
 ## Test before you save
 `fertigai_functions_test` runs a draft (without saving) and returns the outcome and logs. Always test a new or changed `script` (or `visual_graph`, `http_request`) before `create` or `update`. `script` is optional when `http_request` is set.
 
+To test a `post_conversation` function with the `ctx` a real run gets (see `ctx` and return value per type), pass exactly one context source: `conversation_public_id` (a past conversation, its transcript, caller and variables) or `script_ctx` (a mock in the same shape: `{ conversation: { id, duration_ms, started_at, ended_at?, caller: { number?, called_number? }, agent: { id, name }, call_outcome?, ended_by? }, transcript: [{ role, content, time_in_call_secs?, sort_order?, tool_calls? }], summary?, classification?, variables? }`). Both, or an unknown field in `script_ctx`, is rejected. An `http_request` draft then accepts the conversation placeholders. A result without the `{ status, data }` envelope still succeeds, with `warnings: ["invalid_return"]`. Without a context source the run gets the plain test `ctx` (`event.type` `manual-test`).
+
 ## Stale usages
-An update may not break the places that use the function: agent and workflow attachments, task triggers that run it, and pending scheduled runs. `fertigai_function_usages { id }` lists every usage before you change anything: agent attachments, task trigger actions, scheduled runs and mail hooks, stale ones first, each with `is_stale`, `stale_reason` (set only when stale) and its `current_values`. It needs Integrations-Manage. If the new parameters or connection roles would leave any of them stale, nothing is saved and the tool returns a `409` error with one line per usage: why it no longer fits, and its `current_values`.
+An update may not break the places that use the function: agent and workflow attachments, task triggers that run it, and pending scheduled runs. `fertigai_function_usages { id }` lists every usage before you change anything: agent attachments, task trigger actions, scheduled runs and mail hooks, stale ones first, each with `is_stale`, `stale_reason` (set only when stale) and its `current_values`. It needs Agents-View. If the new parameters or connection roles would leave any of them stale, nothing is saved and the tool returns a `409` error with one line per usage: why it no longer fits, and its `current_values`.
 
 - A usage whose only problem is a dynamic variable that its agent branch no longer declares does not block the update; declare the variable on the branch again or pick another source.
 - Mail hooks have no parameter values, so they are never stale.
 - Send the same update again with `usage_fixes`, one entry per listed usage. The update and every fix are saved together, or nothing is.
 - `id` is the usage's id. `parameter_values` are its full new values, in the shape of its `current_values` (omit to keep them). `connection_bindings` replaces its role bindings, `[{ "role", "connection_public_id" }]` (omit to keep them).
 - An agent or workflow attachment (`afn_...`) takes `parameter_values` in the four-source shape (attachments.md).
-- A task trigger (`trg_...`) also needs its `action_index`, and its values are the trigger's inputs, which may use task placeholders such as `{{title}}` or `{{custom.<field>}}` (tasks.md). Without access to the Tasks product, the trigger is listed with only its id, index and reason. Fixing it also needs Tasks-Manage: with the product but without Tasks-Manage you see its name and values, but its fix fails with `403`.
+- A task trigger (`trg_...`) also needs its `action_index`, and its values are the trigger's inputs, which may use task placeholders such as `{{title}}` or `{{custom.<field>}}` (tasks.md). Without access to the Tasks product, the trigger is listed with only its id, index and reason. Fixing it also needs Tasks-Edit: with the product but without Tasks-Edit you see its name and values, but its fix fails with `403`.
 - A scheduled run (`sfn_...`) can only be cancelled: `{ "id": "sfn_...", "cancel": true }`.
 - A fix for an id that is not a usage of this function fails with `422`.
 - `dry_run: true` runs the same checks and fixes without saving anything: the answer is what a real update would answer.
@@ -118,12 +154,12 @@ fertigai_functions_update {
 ## Function keys
 A function key authenticates calls to a function. Every attachment gets its own key automatically; standalone keys are created and rotated in the portal. Over MCP you can only list and revoke keys, and no tool ever returns a key's value.
 - `fertigai_function_keys_list` returns every key of the function, revoked ones included: `id`, `label`, `last_four`, `attached_function_id` (empty for a standalone key), `connection_bindings`, `created_at`, `last_used_at` and `revoked_at` (empty while the key works). Pass `attached_function_id` (`afn_...`) to see only the key of one attachment.
-- `fertigai_function_keys_delete` revokes a standalone key at once; it stays in the list with `revoked_at` set. A key that belongs to an attachment cannot be revoked (`409`): detach the function instead. Revoking a key twice gives `404`. Needs Integrations-Manage.
+- `fertigai_function_keys_delete` revokes a standalone key at once; it stays in the list with `revoked_at` set. A key that belongs to an attachment cannot be revoked (`409`): detach the function instead. Revoking a key twice gives `404`. Needs Agents-Edit.
 
 ## Run history
 - `fertigai_function_executions_list` lists a function's runs, newest first: status, duration, what triggered the run, and the attachment and key used.
 - `fertigai_agent_function_executions_list` lists the function runs of one agent, optionally only those of one attachment (`attached_function_id`).
-- `fertigai_function_executions_get` returns one run in full: the parameters it got, the return value (or a note that it was too large to keep), logs, the error and the triggering event. It needs Integrations-Manage; the two list tools need only workspace access.
+- `fertigai_function_executions_get` returns one run in full: the parameters it got, the return value (or a note that it was too large to keep), logs, the error and the triggering event. It needs Agents-Edit; the two list tools need Agents-View.
 
 ## Scheduled runs
 A scheduled run calls a function once, at a set time, with fixed parameters.
@@ -138,18 +174,19 @@ fertigai_scheduled_functions_create {
 - `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `status` and error. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
 - There is no update. To change a run, delete it and create it again.
 - `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. A run that is running right now gives `409`. Finished runs are also cleaned up automatically after a while.
-- Creating and deleting need Integrations-Manage.
+- Only a `general` function can be scheduled; another type fails with `422: function <fn_...> is a <type> function; only general functions can be scheduled`.
+- Creating needs Agents-Edit and Integrations; deleting needs Agents-Edit.
 
 ## Example
 ```
 fertigai_functions_create {
   "name": "Coin Flip", "description": "Flip a coin and return heads or tails.",
-  "style": 1, "parameter_schema": { "parameters": [] },
+  "style": 1, "type": "tool", "parameter_schema": { "parameters": [] },
   "script": "export async function run(ctx) {\n  const result = Math.random() < 0.5 ? 'heads' : 'tails'\n  return { status: 200, data: { result } }\n}"
 }
 fertigai_functions_create {
   "name": "Order Status", "description": "Look up an order's status by its number.",
-  "style": 3,
+  "style": 3, "type": "tool",
   "parameter_schema": { "parameters": [{ "key": "order_number", "description": "The order number", "type": 1, "required": true }] },
   "http_request": { "method": 1, "url": "https://shop.example.com/api/orders/{{params.order_number}}",
     "query": [], "headers": [], "auth": { "kind": 2, "token": "{{secrets.SHOP_API_TOKEN}}" },
@@ -163,9 +200,10 @@ fertigai_functions_create {
 - Declaring `connections` without a required `default` role: rejected.
 - Passing `style` to `update`: it is immutable; omit it.
 - An unquoted placeholder in a JSON body (`"n": {{params.n}}`): rejected with `422`. Quote it (`"n": "{{params.n}}"`); a whole-string placeholder keeps the value's type.
-- Sending `script` together with `http_request`: ignored on functions, rejected on actions; send only `http_request`.
+- Sending `script` together with `http_request`: the script is ignored; send only `http_request`.
+- Creating a function without `type`, or with the wrong one for where you will use it: a missing type is a `422`, and a wrong one fails later with a `422` (`<fn_...> is a <type> function; this needs a <type> function`) when you attach it.
 - Re-sending an update after a `409` without `usage_fixes`: it is refused again. Add one entry per listed usage, or use `dry_run` to try first.
 - Expecting a "run this function now" tool over MCP: there is none. Functions are invoked by agents at runtime; use `fertigai_functions_test` for dry runs, or `fertigai_scheduled_functions_create` for one real run at a future time.
 - Expecting a tool that creates or rotates a function key, or shows a key's value: keys are managed in the portal.
 
-Writes need Integrations-Manage.
+Writes need Agents-Edit. Creating a function, changing its `script`, `visual_graph`, `http_request` or `type`, `usage_fixes` that set values or bindings on a task trigger or touch `connection_bindings` or a secret parameter value, scheduling a run, and `fertigai_functions_test` also need Integrations, because scripts can read workspace secrets. Creating a `post_conversation` function or changing its code or type, `usage_fixes` on its post-conversation attachments (which also need Integrations), and a test with `conversation_public_id` also need Conversations-View. A task trigger fix also needs the Tasks product and Tasks-Edit (see Stale usages). Schema-only edits (name, description, parameters) need Agents-Edit only.

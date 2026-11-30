@@ -45,4 +45,4 @@ fertigai_mail_templates_create {
 - Trying to set a `slug`: it is server-derived and any value you send is ignored.
 - Sending `html` that fails to compile: fix the template syntax and retry. Check a draft with `fertigai_mail_templates_preview` first.
 
-Writes need Integrations-Manage; preview needs only workspace access.
+Writes need Agents-Edit; preview needs only workspace access.
