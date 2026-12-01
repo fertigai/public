@@ -96,7 +96,7 @@ fertigai_knowledge_base_files_create {
 ## Dynamic folders
 A dynamic folder mirrors a file tree that a script returns, for documents whose source of truth lives elsewhere (a wiki, a docs site, an internal API). The script runs on create, on its schedule and on Run now, and each successful run makes the folder match the tree: new files are added, changed files replaced, and files missing from the tree deleted. People can't edit inside the folder. Agents attach a dynamic folder, or anything inside it, like any other item, and pick up synced changes without being re-attached.
 
-Dynamic folders need the feature enabled for the workspace. Without it, `dynamic: true` on create answers `404: dynamic folders aren't enabled for this workspace.`, and the sync tools answer a 404 that reads the same as an unknown id's. Folders synced while it was on stay readable and attached, but stop syncing.
+Dynamic folders are enabled per workspace by your organization's managers. While they are off, `dynamic: true` on create answers `404: dynamic folders aren't enabled for this workspace.`, and the sync tools answer a 404 that reads the same as an unknown id's. Folders synced while it was on stay readable and attached, but stop syncing.
 
 ### Creating one
 1. Write the script and dry-run it with `fertigai_knowledge_base_sync_test { script }` until `status` is `success` and `tree` is what you expect.
