@@ -25,7 +25,7 @@ Global; the same set is available to every function type.
 - `http.get/delete(url, init?)`, `http.post/put/patch(url, body?, init?)` -> `{ status, data }`. Higher-level JSON client (serializes the body, parses JSON responses). `init` = `{ headers?, timeoutMs? }` (default 15 s). Unlike `fetch`, THROWS on failure.
 
 **Secrets**
-- `secrets.get(name)` -> `Promise<string>`. The decrypted workspace secret, or `""` if missing (never throws).
+- `secrets.get(name)` -> `Promise<string>`. The decrypted workspace secret, or `""` if missing (never throws). A function reads only the secrets its saved script names with a literal key (`secrets.get("KEY")`, also a visual Get secret node or an HTTP `{{secrets.KEY}}`), bound when a member with Integrations access saves the code; any other key, a computed key, or a script changed since then reads as missing until such a member saves it again. A Test run by such a member reads any workspace secret.
 
 **Logging**
 - `log.info/warn/error(message, fields?)` - structured log entries; `console.log/info/warn/error` are equivalent. Not variadic; put extra data in the `fields` object.
