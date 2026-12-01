@@ -39,6 +39,8 @@ Two connection kinds, depending on whether you connect to one workspace or to ev
   - Header: an org-wide OAuth grant (connect once, reach every workspace you're a member or manager of in the org).
   - Every workspace tool call REQUIRES a `workspace` argument (a slug), since the connection has no single workspace to default to.
 
+An OAuth connection that suddenly answers `401` after the user's password was reset or changed, or after the user was deleted, has ended its session: every OAuth token of that user is revoked, so retrying won't help. The client must reconnect and the user approves the consent screen again.
+
 Call `fertigai_whoami` right after connecting to confirm which kind you have (its `grant` field) and, on an org-wide connection, which workspace slugs you can target.
 
 ### Toolsets
