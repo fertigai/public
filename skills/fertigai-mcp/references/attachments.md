@@ -50,6 +50,7 @@ Reading and re-sending both is the safe default. Because each section is a full 
 | `assignments` | array | response-to-variable assignments, see below |
 | `transfer_type`, `number_source`, `transfer_dynamic_variable`, `transfer_prompt`, `transfer_timeout_secs`, `transfer_routes` | | only for the `transfer_to_number` system tool, see below |
 | `agent_transfer_targets` | array | only for the `transfer_to_agent` system tool, see below |
+| `farewell_message` | string | only for the `end_call` system tool: guidance for the goodbye the agent says before it hangs up, see below |
 | `tool_call_settings` | object | how the call behaves while the function runs (sound, timeout, interruptions, speech before the call), see below. Ignored for system tools |
 
 ## parameter_values: the four sources
@@ -100,6 +101,17 @@ A function or integration entry can carry `tool_call_settings`, one object with 
 - Send all five members when you send the object. Omit the whole object for the defaults.
 - `fertigai_agent_attachments_get` returns the settings on every entry, so read-modify-write keeps them. An entry sent without `tool_call_settings` is saved with the defaults.
 - An unknown value or a `response_timeout_secs` outside `5` to `300` is rejected with `400` naming the member, for example `tool_call_settings.response_timeout_secs: must be between 5 and 300 seconds`.
+
+## Farewell: end_call only
+An `end_call` entry can carry an optional `farewell_message`. When the agent decides to end the call, it first says a goodbye based on this text, then hangs up:
+```json
+{ "system_tool_type": "end_call",
+  "farewell_message": "Thank the caller for their time and remind them they can call back any weekday." }
+```
+- It is guidance, not a script: the agent words the goodbye itself, in the conversation's language, so the exact wording can vary from call to call. Write it as what the goodbye should say, in any one language; there is one text per tool, not one per language.
+- At most 500 characters, counted after surrounding whitespace is trimmed (the trimmed text is what is stored). A longer text is rejected with `422`. Absent or empty means no farewell: the agent ends the call as before.
+- Only `end_call` uses it. On any other entry it is ignored and not stored.
+- Set it only through `fertigai_agent_branch_configure`. `fertigai_agent_attachments_get` returns it on the `end_call` entry, so read-modify-write keeps it; an `end_call` entry sent back without it removes the farewell.
 
 ## Transfer settings: transfer_to_number only
 A `transfer_to_number` entry carries its transfer settings at the attachment level:
