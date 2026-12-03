@@ -177,7 +177,7 @@ A sync that is due while the previous one still runs is skipped. Changing the sc
 `{{secret:KEY}}` references are checked to exist and never resolved. The script really runs, so its own HTTP calls happen. A test counts as a function run.
 
 ### Run now and the run history
-`fertigai_knowledge_base_sync_run { id }` starts a sync with the saved script and returns at once with its `run_id` (`ksr_...`). It's a `409` while a sync of the folder is still running, and a `429` when rate limited or when the workspace already has 2 syncs running (call again after the seconds the error names). Every run (create, schedule, Run now, test) counts as a function run.
+`fertigai_knowledge_base_sync_run { id }` starts a sync with the saved script and returns at once with its `run_id` (`ksr_...`). It's a `409` while a sync of the folder is still running, and a `429` when rate limited or when the workspace already has 2 syncs running. Every run (create, schedule, Run now, test) counts as a function run.
 
 `fertigai_knowledge_base_sync_runs { id }` lists the runs of the last 30 days, newest first: `id` (`ksr_...`), `trigger` (`create`, `schedule` or `run_now`), `status` (`running`, `success`, `success_with_warnings` or `error`), `error_code` (a fixed code such as `mass_delete_guard`, `script`, `limit` or `timeout`) and `error`, `started_at`, `finished_at`, `counts` (`added`, `changed`, `removed`, `unchanged`, `skipped`) and `warnings`.
 

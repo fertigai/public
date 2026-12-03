@@ -125,7 +125,7 @@ An entry with an `id` keeps that section and its `key`; an entry without one cre
   - `budget_ms`, and the final rendered `prompt` (absent when the call was rejected).
 
 - The functions run for real, so their side effects happen (mails sent, records written). Nothing is saved to the branch and the run does not count as usage.
-- At most 10 tests a minute per user or API key. Past that, or while the workspace is busy or its functions keep failing, it answers `429` and nothing runs: wait the seconds the error names, then call again.
+- At most 10 tests a minute per user or API key. Past that, or while the workspace is busy or its functions keep failing, it answers `429`.
 - Needs Agents-Edit and Integrations.
 
 ## Post-conversation
