@@ -1,7 +1,7 @@
 # Custom objects and contacts (fertigai_custom_object_*, fertigai_contacts_*)
 
 ## Overview
-**Custom objects** are record kinds the workspace defines itself: vendors, contracts, locations, anything agents and tasks need to look up. A **custom object type** (`cot_...`) has a `key`, a `name`, an optional `description` and a `field_schema`; its **records** (`cor_...`) carry a `name`, an optional `external_id` and `data`, the values keyed by field key.
+**Custom objects** are record kinds the workspace defines itself: vendors, contracts, locations, anything agents and tasks need to look up. A **custom object type** (`cot_...`) has a `key`, a `name`, an optional `description`, an optional `icon` and a `field_schema`; its **records** (`cor_...`) carry a `name`, an optional `external_id` and `data`, the values keyed by field key.
 
 **Contacts** (`con_...`) are the people the workspace talks to: callers, task requesters, mail senders. Every contact has the same built-in fields (name, email, phone, company, notes, external id) plus workspace-defined `custom_fields`.
 
@@ -17,14 +17,14 @@ Shared conventions (ids, pagination, errors) are in the skill index (SKILL.md). 
 |---|---|
 | `fertigai_custom_object_types_list` | `search?`, `cursor?`, `page_size?` |
 | `fertigai_custom_object_types_get` | `key` |
-| `fertigai_custom_object_types_create` | `key`, `name`, `description?`, `field_schema?` |
-| `fertigai_custom_object_types_update` | `key`, `name?`, `description?`, `field_schema?` (replaces the whole list) |
+| `fertigai_custom_object_types_create` | `key`, `name`, `description?`, `field_schema?`, `icon?` |
+| `fertigai_custom_object_types_update` | `key`, `name?`, `description?`, `field_schema?` (replaces the whole list), `icon?` (`""` clears it) |
 | `fertigai_custom_object_types_delete` | `key` |
 
 **Custom object records**
 | Tool | Args |
 |---|---|
-| `fertigai_custom_object_records_list` | `key` (the type), `external_id?`, `search?`, `match?`, `filters?`, `cursor?`, `page_size?` |
+| `fertigai_custom_object_records_list` | `key` (the type), `external_id?`, `search?`, `match?`, `filters?`, `sort?`, `order?`, `cursor?`, `page_size?` |
 | `fertigai_custom_object_records_get` | `key`, `id` |
 | `fertigai_custom_object_records_create` | `key`, `name`, `external_id?`, `data?` |
 | `fertigai_custom_object_records_update` | `key`, `id`, `name?`, `external_id?`, `data?` (merges per field key) |
@@ -59,6 +59,8 @@ A custom object type's `field_schema` and the contact field schema's `fields` ar
 - `DROPDOWN` and `MULTI_SELECT` need `config.options` with at least one `{ value, label }`.
 - Keys must be unique in the list (a duplicate is a 422).
 - The server gives every field an `id` (`fld_...`). Records and contacts address values by field **key**, so ids matter only when you edit a schema.
+
+A type's `icon` is one of `cube`, `file-text`, `buildings`, `users`, `handshake`, `package`, `truck`, `wrench`, `briefcase` or `tree-structure` (another name is a 422).
 
 **Editing a custom object type's schema**: `field_schema` replaces the whole list, so get the type, change the returned list and send all of it back.
 - A field sent without an `id` keeps the id of the stored field with the same key; a new key gets a new id. An `id` the type does not hold is a 422.
@@ -110,6 +112,8 @@ A `LOOKUP` field links a record to a record of another type (or of the same type
 - `search`: substring of the record name;
 - `match`: fuzzy match on the name (sounds-alike and close spellings). It returns one ranked page with no next page; use it to find a record from a spoken or misspelled name;
 - `filters`: an object of `{ field_key: value }`. Each filter is an exact match and all must match. A checkbox takes `true`/`false`, a multi-select one option (matches records whose selection contains it), a lookup a `cor_...` id. A `null` value drops that filter. An unknown key, or a value that does not fit the field type, is a 422.
+
+Records come newest first. `sort` orders them by `name`, `created_at` or `updated_at` instead, and `order` is `desc` (default) or `asc`; both are ignored with `match`. A `cursor` only continues the sort and order it was issued for (`400` otherwise).
 
 ```json
 { "key": "contract", "filters": { "tier": "gold", "vendor": "cor_..." } }

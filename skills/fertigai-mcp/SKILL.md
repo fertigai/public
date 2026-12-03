@@ -87,15 +87,24 @@ These are never offered over MCP:
 - the privacy audit;
 - CSV exports.
 
+### Portal-only
+These stay in the portal:
+- buying phone numbers;
+- the managed service grant (the access a managing partner has to the workspace).
+
 ### Not available yet
 These are managed in the portal for now:
-- buying phone numbers;
 - contact avatars;
 - conversational agent tests;
 - agentic workers and their skills;
 - chats with agents: starting a chat and sending messages (web chat conversations can be read, see references/conversations.md);
 - managing short links (functions can still create them, see references/scripting.md);
 - the task notification inbox (subscribing to a task works, see references/tasks.md);
+- the list of task tags and task counts (`fertigai_tasks_list` filters by tag, see references/tasks.md);
+- custom object field statistics and record backlinks (the records that link to a record);
+- the invoices list (the billing plan and usage can be read, see references/workspace-admin.md);
+- the home dashboard (analytics and dashboards can be read, see references/analytics.md);
+- streaming a call recording (`fertigai_conversations_get` returns a download link, see references/conversations.md);
 - knowledge base uploads over 5 MB and file downloads;
 - connections of OAuth types and remote MCP servers that sign in with OAuth (credential connections and MCP servers without auth or with a bearer token work);
 - SIP trunk health tokens (the credential-free health URLs for uptime monitors);
