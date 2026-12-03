@@ -10,7 +10,7 @@ One [Agent Skill](https://agentskills.io): `skills/fertigai-mcp`. Its `SKILL.md`
 |---|---|
 | `agents.md` (+ `agents-workflow.md`) | Creating and configuring agents, branches, the conversation workflow graph, and setting groups |
 | `attachments.md` | Attaching functions, system tools (transfer settings and transfer rules included), and knowledge bases to a branch or workflow node |
-| `knowledge-base.md` | Knowledge base folders and file uploads (up to 5 MB), renaming, moving and deleting items, dynamic folders that a script keeps in sync on a schedule, with test runs, manual runs and a run history, and storage usage |
+| `knowledge-base.md` | Knowledge base folders and file uploads (up to 5 MB), renaming, moving and deleting items, dynamic folders that a script keeps in sync on a schedule, crawl folders that sync a website's pages and PDFs, with previews, test runs, manual runs and a run history, and storage usage and the monthly crawl page quota |
 | `functions.md` | Typed JavaScript functions: tools agents call, pre- and post-conversation functions, and general functions for mail hooks, task triggers and schedules |
 | `scripting.md` | The shared JavaScript/TypeScript environment for every function type: `run(ctx)`, built-in primitives, limits |
 | `integrations.md` | The integration catalogue and function presets, connections (credentials, write-only), remote MCP servers whose tools become functions, and installing integration sources |
