@@ -8,7 +8,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 ## Tools
 | Tool | Args |
 |---|---|
-| `fertigai_conversations_list` | `agent_id?`, `status?`, `channel?`, `date_from?`, `date_to?`, `search?`, `flag?`, `cursor?`, `page_size?` |
+| `fertigai_conversations_list` | `agent_id?`, `branch_id?`, `status?`, `channel?`, `date_from?`, `date_to?`, `search?`, `flag?`, `cursor?`, `page_size?` |
 | `fertigai_conversations_get` | `id` |
 | `fertigai_conversations_flag` | `id`, `color` |
 | `fertigai_conversations_unflag` | `id` |
@@ -17,12 +17,16 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 
 ## Filters
 - `agent_id`: limit to one agent (its `agt_` id).
+- `branch_id`: limit to one branch (its `br_` id); an unknown id is a `400`.
 - `status`: one of `completed`, `transferred`, `dropped`.
 - `channel`: `VOICE` (calls) or `WEB_CHAT` (chats).
 - `date_from` / `date_to`: an RFC 3339 timestamp or a bare `YYYY-MM-DD` (read as midnight UTC). `date_from` is inclusive, `date_to` exclusive, so a full day is `date_from: "2026-08-11", date_to: "2026-08-12"`.
 - `search`: matches the summary and the caller number.
 - `flag`: comma-separated flag colors (for example `red,orange`), optionally including `none` for unflagged.
 - Paginate with `cursor` and `page_size`. Results are newest-first.
+
+## Recording
+`fertigai_conversations_get` returns `has_audio` and, when it is `true`, `audio_url`: a pre-signed link to the call recording that anyone holding it can download. The link expires after 15 minutes, so fetch it right away or call `fertigai_conversations_get` again for a fresh one, and do not store or share it. When `has_audio` is `false` there is no recording: ignore `audio_url`. The workspace's data retention and erasing a contact's personal data remove the recording, and with it the link.
 
 ## Flags
 `fertigai_conversations_flag` sets a color: `red`, `orange`, `yellow`, `green`, `blue` or `purple` (any other value is a `422`). A conversation has at most one flag, so a new color replaces the old one. `fertigai_conversations_unflag` removes it. Find flagged conversations with the `flag` filter above.

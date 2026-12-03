@@ -10,7 +10,7 @@ Shared conventions (ids, errors, permissions) are in the skill index (SKILL.md).
 ## Tools
 | Tool | Args |
 |---|---|
-| `fertigai_sip_trunks_list` | `cursor?`, `page_size?` |
+| `fertigai_sip_trunks_list` | `search?`, `cursor?`, `page_size?` |
 | `fertigai_sip_trunks_create` | the trunk fields (below) |
 | `fertigai_sip_trunks_update` | `id`, then every trunk field (full replace) |
 | `fertigai_sip_trunks_delete` | `id` |
@@ -21,7 +21,7 @@ Shared conventions (ids, errors, permissions) are in the skill index (SKILL.md).
 | `fertigai_sip_trunks_test_call_end` | `id`, `call_id` |
 | `fertigai_sip_trunks_health` | `id` |
 
-- `fertigai_sip_trunks_list` returns the workspace's trunks with every setting and the last reported registration state (paginated, see SKILL.md). It is also the only way to read one trunk: there is no `get` tool. It never contains passwords.
+- `fertigai_sip_trunks_list` returns the workspace's trunks with every setting and the last reported registration state (paginated, see SKILL.md). It is also the only way to read one trunk: there is no `get` tool; `search` narrows it to trunks whose name contains the text (case-insensitive). It never contains passwords.
 - `fertigai_sip_trunks_delete` is permanent.
 
 ## Trunk fields

@@ -15,8 +15,8 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 **Catalogue**
 | Tool | Args | Returns |
 |---|---|---|
-| `fertigai_integrations_list` | `search?`, `letter?`, `cursor?`, `page_size?` | function catalogue entries |
-| `fertigai_integrations_get` | `key` | one function entry with `parameter_schema` |
+| `fertigai_integrations_list` | `search?`, `letter?`, `type?`, `locale?`, `cursor?`, `page_size?` | function catalogue entries |
+| `fertigai_integrations_get` | `key`, `locale?` | one function entry with `parameter_schema` |
 | `fertigai_integration_presets_list` | `locale?` | the function presets scripts can call |
 
 **Connections**
@@ -50,7 +50,7 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 | `fertigai_integration_sources_uninstall` | `source_id` |
 | `fertigai_integration_sources_set_version` | `source_id`, `version_id` |
 
-`letter` is one of `A`..`Z` or `#` (names that start with anything else). The list omits `parameter_schema`; call the `get` tool for the entry you are about to attach.
+`letter` is one of `A`..`Z` or `#` (names that start with anything else). `type` keeps the entries of one function type (`tool`, `pre_conversation`, `post_conversation` or `general`). Pass `locale` (for example `de`) to either tool for translated names and descriptions; the default is English. The list omits `parameter_schema`; call the `get` tool for the entry you are about to attach.
 
 ## A catalogue entry
 ```

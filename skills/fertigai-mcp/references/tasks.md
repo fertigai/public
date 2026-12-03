@@ -55,7 +55,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 **Tasks**
 | Tool | Args |
 |---|---|
-| `fertigai_tasks_list` | `type?`, `status_category?`, `assignee?`, `priority?`, `label?`, `tag?`, `q?`, `cursor?`, `page_size?` |
+| `fertigai_tasks_list` | `type?`, `status_category?`, `status?`, `assignee?`, `requester?`, `created_by?`, `subscribed?`, `priority?`, `label?`, `tag?`, `parent?`, `q?`, `fields?`, `include_subtasks?`, `sort?`, `order?`, `cursor?`, `page_size?` |
 | `fertigai_tasks_get` | `ref` |
 | `fertigai_tasks_create` | `body` (see below) |
 | `fertigai_tasks_update` | `ref`, `body` (see below) |
@@ -76,7 +76,8 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_task_views_delete` | `id` |
 
 - `ref` is a task key (`SUP-12`), a task id (`tsk_...`), or, for a migrated ticket, its `tkt_...` id or old ticket number (for example `42`). After a task moves to another type, its old key keeps resolving.
-- `fertigai_tasks_list` filters are comma-separated lists, newest activity first: `type` (type ids or keys), `status_category` (`NEW`, `OPEN`, `PENDING`, `SOLVED`, `CLOSED`), `assignee` (`usr_...`, `grp_...`, `ME`, or `NONE`), `priority`, `label` (`tlb_...`), `tag`, and `q` (free text in titles). **`ME` needs a user session (OAuth); with an API key it matches nothing.** The list shows only tasks the caller can see.
+- `fertigai_tasks_list` filters are comma-separated lists, and a task must match every filter given: `type` (type ids or keys), `status_category` (`NEW`, `OPEN`, `PENDING`, `SOLVED`, `CLOSED`), `status` (status ids `sts_...` from the task type), `assignee` (`usr_...`, `grp_...`, `ME`, or `NONE`), `requester` (`usr_...` members or `con_...` contacts), `created_by` (`usr_...` or `ME`), `priority`, `label` (`tlb_...`), `tag`, and `q` (free text in titles). `subscribed: true` keeps the tasks the caller subscribes to. `parent` (a task key or id) lists that task's sub-tasks; `include_subtasks: false` keeps only top-level tasks. `fields` matches custom field values by field key, for example `{ "invoice_number": "1042" }`; every pair must match, and an unknown key is a `400`. **`ME` and `subscribed` need a user session (OAuth); with an API key they match nothing.** The list shows only tasks the caller can see.
+- Sorting: newest activity first by default. `sort` is `last_activity_at`, `created_at`, `priority`, `number` or `title`, and `order` is `desc` (default) or `asc`. A `cursor` only continues the `sort` it was issued for (`400` otherwise): page with the same `sort` and `order`, or follow `pagination.next`.
 - In a comment or description, `[@Name](mention:usr_...)` mentions a member and subscribes them to the task.
 
 `fertigai_tasks_create` body:

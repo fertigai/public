@@ -10,7 +10,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 ## Tools
 | Tool | Args |
 |---|---|
-| `fertigai_functions_list` | `search?`, `source?` (`custom` default, `mcp`, `all`), `type?`, `cursor?`, `page_size?` |
+| `fertigai_functions_list` | `search?`, `source?` (`custom` default, `mcp`, `all`), `type?`, `style?` (`script` or `visual`), `cursor?`, `page_size?` |
 | `fertigai_functions_get` | `id` |
 | `fertigai_functions_create` | `name`, `description`, `style`, `type`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?` |
 | `fertigai_functions_update` | `id`, `name`, `description`, `type?`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?`, `usage_fixes?`, `dry_run?` |
