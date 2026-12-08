@@ -43,7 +43,7 @@ Global; the same set is available to every function type.
 - `llm.sendStructured(prompt, schema, opts?)` -> `Promise<object>`. `schema` is a field map (value = a description string, or `{ type, description }`; `type` is `string`|`number`|`integer`|`boolean`, with a `[]` suffix for arrays; a nested object nests the map). Every schema field is required in the reply. Both throw on failure.
 
 **Other functions**
-- `functions.invoke(key, params?)` -> `{ status, data }`. Calls another workspace function by its `key` (the slug shown in `fertigai_functions_get`, not the `fn_` id). Throws on error. Nesting is capped at 3 levels.
+- `functions.invoke(key, params?)` -> `{ status, data }`. Calls another workspace function by its `key` (the slug shown in `fertigai_functions_get`, not the `fn_` id). The target must be a `tool` or `general` function, and it runs without connections. Throws on error. Nesting is capped at 3 levels.
 
 **Tasks**
 - Bodies are the task REST bodies with snake_case keys (see tasks.md); an unknown key throws. `task` is a task id (`tsk_...`), a migrated ticket id (`tkt_...`), or a key such as `"SUP-12"`. Scripts act for the workspace, so private task types are included. Writes from a script that a task trigger started (directly or through scripts it called) do not fire task triggers again.
@@ -94,7 +94,7 @@ Global; the same set is available to every function type.
 
 ## ctx and return shape differ by function type
 Every type returns `{ status: <int 100-599>, data: <any> }`. functions.md (Types) has each type's full `ctx` and what happens to `data`:
-- **`tool`**: `ctx.params`, `event`, `connection(s)`, and `conversation_id` / `agent_id` when an agent calls it.
+- **`tool`**: `ctx.params`, `event`, `connection(s)` (none when another script calls it), and `conversation_id` / `agent_id` when an agent calls it, directly or through a `functions.invoke` chain.
 - **`pre_conversation`**: the conversation about to start (channel, caller and called number, variables); `data` is the pre-conversation output.
 - **`post_conversation`**: the finished conversation (`conversation`, `transcript`, `summary`, `classification`, `variables`, `workspace`), plus `params` and `event`.
 - **`general`**: `ctx.params` and `event`, plus `mail` for a mail hook and `task` for a task trigger.

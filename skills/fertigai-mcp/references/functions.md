@@ -24,7 +24,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 | `fertigai_agent_function_executions_list` | `agent_id`, `attached_function_id?`, `cursor?`, `page_size?` |
 | `fertigai_scheduled_functions_list` | `status?`, `cursor?`, `page_size?` |
 | `fertigai_scheduled_functions_get` | `id` |
-| `fertigai_scheduled_functions_create` | `function_id`, `run_at`, `params?`, `repeat_every_seconds?`, `connection_bindings?` |
+| `fertigai_scheduled_functions_create` | `function_id`, `run_at`, `params?`, `repeat_every_seconds?`, `repeat_jitter_seconds?`, `connection_bindings?` |
 | `fertigai_scheduled_functions_delete` | `id` |
 
 ## Fields
@@ -38,14 +38,14 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 ## Types
 | `type` | Runs | Where you use it |
 |---|---|---|
-| `tool` | when an agent calls it during a conversation (branch or workflow node attachment) | `fertigai_agent_branch_configure` (attachments.md) |
+| `tool` | when an agent calls it during a conversation (branch or workflow node attachment), or from another script (`functions.invoke`, `functions.schedule`, the visual `call_function` node) | `fertigai_agent_branch_configure` (attachments.md) |
 | `pre_conversation` | before an inbound call or a chat starts | `fertigai_agent_branch_pre_conversation_functions_replace` (agents.md) |
 | `post_conversation` | once per conversation after post-call analysis, all of a branch's in parallel | `fertigai_agent_branch_post_conversation_functions_replace` (agents.md) |
 | `general` | from a mail hook, a task trigger's `RunFunction`, a scheduled run, a standalone key, or another script (`functions.invoke`, `functions.schedule`, the visual `call_function` node) | `fertigai_mail_hooks_*` (webhooks-and-mail-hooks.md), task triggers (tasks.md), `fertigai_scheduled_functions_create` |
 
 - A slot accepts only its type. Attaching a function of another type as a tool, to the pre- or post-conversation list, to a mail hook, a task trigger or a standalone key fails with `422: <fn_...> is a <type> function; this needs a <type> function`. Integration presets carry a type too (integrations.md).
 - Pick the type when you create the function. `fertigai_functions_update { type }` changes it only while every use fits the new type; otherwise it fails with `422: the function has <n> use(s) that don't fit the new type`. `fertigai_function_usages { id }` lists the uses; move or detach the ones that don't fit first.
-- Calls between scripts target `general` functions: the callee gets only `params`, so no other type would get the `ctx` it expects. A call to another type still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets a non-general function already fails. Put shared logic in a general function that thin typed functions call.
+- Calls between scripts target `tool` or `general` functions. The callee gets `params` and no connections; a `tool` reached through `functions.invoke` inside an agent's run also gets that run's `conversation_id` and `agent_id`. A call to a `pre_conversation` or `post_conversation` function still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets one already fails. Put shared logic in a tool or general function that thin typed functions call.
 
 ## `ctx` and return value per type
 Every type gets `ctx.params` (the arguments, matching `parameter_schema`), `ctx.event` (what triggered the run, see scripting.md) and, when roles are declared, `ctx.connection` (the `default` role's credentials) and `ctx.connections[role]`. On top of that:
@@ -172,6 +172,7 @@ fertigai_scheduled_functions_create {
 ```
 - `run_at` is an RFC 3339 timestamp and must be in the future; `params` is keyed by parameter key and must fit the function's `parameter_schema` (omit it, or send `{}`, when the function takes none). Either failing is a `422`; a function that is not in the workspace is a `404`.
 - `repeat_every_seconds` (a whole number, at least 300) makes it recurring: when a run ends, the next one is created at the next multiple of the interval after `run_at` that is still in the future, with the same `params` and `connection_bindings`. Without it the function runs once. A workspace holds at most 50 recurring series; another one is a `422`.
+- `repeat_jitter_seconds` (0 up to `repeat_every_seconds`; 0 or omitted means none) spreads a recurring series out: each next run lands at a random point up to that many seconds after the interval, counted from the previous `run_at` or from now when that is already past, so it leaves the fixed grid and never runs in the past. With `repeat_every_seconds: 420` and `repeat_jitter_seconds: 180` the runs come 7 to 10 minutes apart. Sending it without `repeat_every_seconds`, or above it, is a `422`.
 - `connection_bindings` gives the run its connections, one per connection role the function declares: `[{ "role": "default", "connection_public_id": "conn_..." }]`. Once you bind any role, bind every required one. Each connection must be of the role's type and connected (`422` otherwise). Omit it to run without connections. Every run of a recurring series uses the same bindings.
 ```
 fertigai_scheduled_functions_create {
@@ -181,7 +182,7 @@ fertigai_scheduled_functions_create {
   "connection_bindings": [{ "role": "default", "connection_public_id": "conn_..." }]
 }
 ```
-- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `connection_bindings`, `status` and error. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
+- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status` and error. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
 - There is no update. To change a run, delete it and create it again.
 - `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. Deleting the pending run of a recurring series stops the series. A series also stops on its own when a bound connection is deleted. A run that is running right now gives `409`; wait for it to finish, then delete the next pending run. Finished runs are also cleaned up automatically after a while.
 - Only a `general` function can be scheduled; another type fails with `422: function <fn_...> is a <type> function; only general functions can be scheduled`.
