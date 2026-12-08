@@ -24,7 +24,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 | `fertigai_agent_function_executions_list` | `agent_id`, `attached_function_id?`, `cursor?`, `page_size?` |
 | `fertigai_scheduled_functions_list` | `status?`, `cursor?`, `page_size?` |
 | `fertigai_scheduled_functions_get` | `id` |
-| `fertigai_scheduled_functions_create` | `function_id`, `run_at`, `params?` |
+| `fertigai_scheduled_functions_create` | `function_id`, `run_at`, `params?`, `repeat_every_seconds?`, `connection_bindings?` |
 | `fertigai_scheduled_functions_delete` | `id` |
 
 ## Fields
@@ -162,7 +162,7 @@ A function key authenticates calls to a function. Every attachment gets its own 
 - `fertigai_function_executions_get` returns one run in full: the parameters it got, the return value (or a note that it was too large to keep), logs, the error and the triggering event. It needs Agents-Edit; the two list tools need Agents-View.
 
 ## Scheduled runs
-A scheduled run calls a function once, at a set time, with fixed parameters.
+A scheduled run calls a function at a set time with fixed parameters: once, or on repeat.
 ```
 fertigai_scheduled_functions_create {
   "function_id": "fn_...",
@@ -171,9 +171,19 @@ fertigai_scheduled_functions_create {
 }
 ```
 - `run_at` is an RFC 3339 timestamp and must be in the future; `params` is keyed by parameter key and must fit the function's `parameter_schema` (omit it, or send `{}`, when the function takes none). Either failing is a `422`; a function that is not in the workspace is a `404`.
-- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `status` and error. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
+- `repeat_every_seconds` (a whole number, at least 300) makes it recurring: when a run ends, the next one is created at the next multiple of the interval after `run_at` that is still in the future, with the same `params` and `connection_bindings`. Without it the function runs once. A workspace holds at most 50 recurring series; another one is a `422`.
+- `connection_bindings` gives the run its connections, one per connection role the function declares: `[{ "role": "default", "connection_public_id": "conn_..." }]`. Once you bind any role, bind every required one. Each connection must be of the role's type and connected (`422` otherwise). Omit it to run without connections. Every run of a recurring series uses the same bindings.
+```
+fertigai_scheduled_functions_create {
+  "function_id": "fn_...",
+  "run_at": "2026-11-02T09:00:00Z",
+  "repeat_every_seconds": 3600,
+  "connection_bindings": [{ "role": "default", "connection_public_id": "conn_..." }]
+}
+```
+- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `connection_bindings`, `status` and error. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
 - There is no update. To change a run, delete it and create it again.
-- `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. A run that is running right now gives `409`. Finished runs are also cleaned up automatically after a while.
+- `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. Deleting the pending run of a recurring series stops the series. A series also stops on its own when a bound connection is deleted. A run that is running right now gives `409`; wait for it to finish, then delete the next pending run. Finished runs are also cleaned up automatically after a while.
 - Only a `general` function can be scheduled; another type fails with `422: function <fn_...> is a <type> function; only general functions can be scheduled`.
 - Creating needs Agents-Edit and Integrations; deleting needs Agents-Edit.
 
@@ -203,7 +213,7 @@ fertigai_functions_create {
 - Sending `script` together with `http_request`: the script is ignored; send only `http_request`.
 - Creating a function without `type`, or with the wrong one for where you will use it: a missing type is a `422`, and a wrong one fails later with a `422` (`<fn_...> is a <type> function; this needs a <type> function`) when you attach it.
 - Re-sending an update after a `409` without `usage_fixes`: it is refused again. Add one entry per listed usage, or use `dry_run` to try first.
-- Expecting a "run this function now" tool over MCP: there is none. Functions are invoked by agents at runtime; use `fertigai_functions_test` for dry runs, or `fertigai_scheduled_functions_create` for one real run at a future time.
+- Expecting a "run this function now" tool over MCP: there is none. Functions are invoked by agents at runtime; use `fertigai_functions_test` for dry runs, or `fertigai_scheduled_functions_create` for a real run at a future time.
 - Expecting a tool that creates or rotates a function key, or shows a key's value: keys are managed in the portal.
 
 Writes need Agents-Edit. Creating a function, changing its `script`, `visual_graph`, `http_request` or `type`, `usage_fixes` that set values or bindings on a task trigger or touch `connection_bindings` or a secret parameter value, scheduling a run, and `fertigai_functions_test` also need Integrations, because scripts can read workspace secrets. Creating a `post_conversation` function or changing its code or type, `usage_fixes` on its post-conversation attachments (which also need Integrations), and a test with `conversation_public_id` also need Conversations-View. A task trigger fix also needs the Tasks product and Tasks-Edit (see Stale usages). Schema-only edits (name, description, parameters) need Agents-Edit only.
