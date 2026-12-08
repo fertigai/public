@@ -115,7 +115,7 @@ An ES module (TypeScript accepted) exporting `run(ctx)` that returns the `{ stat
 - A throw, a timeout (30 s for the script), a bad tree shape or a limit breach fails the run too.
 - **A failed run changes nothing**: the folder keeps its last synced content, and the schedule keeps running.
 
-`ctx` holds `ctx.trigger` (`create`, `schedule`, `run_now` or `test`), the workspace, and the folder's id and name. The script has the bindings a general function has (`http`/`fetch`, `secrets.get`, `integrations.*`, connections; see scripting.md), but not `functions.invoke`, `functions.schedule`, `tasks.*`, mail or short links.
+`ctx` holds `ctx.trigger` (`create`, `schedule`, `run_now` or `test`), the workspace, and the folder's id and name. The script has the bindings a general function has (`http`/`fetch`, `secrets.get`, `integrations.*`, connections; see scripting.md), but not `functions.invoke`, `functions.schedule`, `tasks.*`, mail, short links or counters.
 
 ### The tree
 Each key of `data` is a name; each value is one of:
