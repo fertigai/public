@@ -39,7 +39,7 @@ This is the `{ status, data }` envelope every function type returns (see functio
 
 The run's outcome, not the script's `status`, is what the tools report: `last_status` and each run's status are `success` or `error`.
 
-`ctx` holds `ctx.trigger` (`create`, `schedule`, `run_now` or `test`), `ctx.workspace.id` and `ctx.secret.key` (absent when testing a draft for a secret that doesn't exist yet). In TypeScript, the types are `SecretCtx` and `SecretResult`. The script has the bindings a general function has (`http`/`fetch`, `secrets.get`, `integrations.*`, connections; see scripting.md), but not `functions.invoke`, `functions.schedule`, `tasks.*`, mail or short links. `secrets.get` of its own key returns the current value, which is how a script uses a refresh token.
+`ctx` holds `ctx.trigger` (`create`, `schedule`, `run_now` or `test`), `ctx.workspace.id` and `ctx.secret.key` (absent when testing a draft for a secret that doesn't exist yet). In TypeScript, the types are `SecretCtx` and `SecretResult`. The script has the bindings a general function has (`http`/`fetch`, `secrets.get`, `integrations.*`, connections; see scripting.md), but not `functions.invoke`, `functions.schedule`, `tasks.*`, mail, short links or counters. `secrets.get` of its own key returns the current value, which is how a script uses a refresh token.
 
 ```ts
 export async function run(ctx) {

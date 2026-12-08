@@ -14,6 +14,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_conversations_unflag` | `id` |
 | `fertigai_conversations_workflow` | `id` |
 | `fertigai_conversations_script_runs` | `id` |
+| `fertigai_conversations_counters` | `id` (in the `counters` toolset): the counter increments the conversation's scripts made, see counters.md |
 
 ## Filters
 - `agent_id`: limit to one agent (its `agt_` id).

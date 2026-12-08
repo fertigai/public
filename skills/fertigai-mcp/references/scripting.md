@@ -68,6 +68,10 @@ Global; the same set is available to every function type.
 **Opening hours**
 - `schedules.isOpen(id, at?)` -> `Promise<boolean>`: whether the workspace's opening-hours schedule `id` (`sch_...`) is open at `at` (a `Date` or an ISO 8601 string with an offset; now when omitted), using the same weekly hours, date overrides, holidays and timezone as a call flow's opening-hours step. Throws for an unknown id.
 
+**Counters**
+- `counters.increment(key, amount = 1)` -> `Promise<void>`: adds `amount` (an integer from 1 to 1,000,000) to the workspace counter with that `key` (the counter's `key`, not its name or id; create counters with `fertigai_counters_create`, see counters.md). The increment records the run's conversation and agent (and, in a post-conversation function, the branch); the script cannot set them. Every call counts, and a run that is executed again (a test run included) counts again.
+- Throws on an unknown or archived key, an invalid amount, a function without a workspace (an organization or global function), past 100 increments in one run, and while counters aren't enabled for the workspace.
+
 **Transcript helper**
 - `conversation.normalize(ctx)` -> `string` (synchronous, no `await`). Formats `ctx.transcript` into `Agent:` / `User:` lines.
 
@@ -83,7 +87,7 @@ Global; the same set is available to every function type.
 ## Sandbox limits
 - Wall-clock timeout: 30 s (a caller may request less, never more).
 - Memory 64 MB; stack 1 MB; script source max 64 KiB.
-- Outbound calls per run: fetch + http 50, integrations 50, mcp 50, objects 50, `functions.invoke` 10, mail 10, `tasks.*` 20 (`create`, `update`, `comment` and `get` together), `tickets.create` 5, llm 5, `urlshort.shorten` 10, `schedules.isOpen` 20. Exceeding a quota throws a catchable error.
+- Outbound calls per run: fetch + http 50, integrations 50, mcp 50, objects 50, `functions.invoke` 10, mail 10, `tasks.*` 20 (`create`, `update`, `comment` and `get` together), `tickets.create` 5, llm 5, `urlshort.shorten` 10, `schedules.isOpen` 20, `counters.increment` 100. Exceeding a quota throws a catchable error.
 - HTTP response body cap 10 MiB.
 - Private-network addresses are blocked for all outbound HTTP and SMTP.
 - No DOM, no Node APIs, no timers, no `require`, no npm.

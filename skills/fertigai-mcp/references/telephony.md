@@ -89,6 +89,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 |---|---|
 | `fertigai_calls_list` | `sip_trunk_id?`, `status?`, `direction?`, `start_date?`, `end_date?`, `timezone?`, `cursor?`, `page_size?` |
 | `fertigai_calls_get` | `id` |
+| `fertigai_calls_counters` | `id` (in the `counters` toolset) |
 
 **Permissions**: phone numbers, blocks, branch numbers, call flows and call queues need Telephony-View to read and the Telephony setup admin permission to change. Audio prompts, schedules and holidays need Agents-View to read and Agents-Edit to change. The call log needs Conversations-View.
 
@@ -161,6 +162,7 @@ A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a
 | `balancer` | `outputs`, `stickyByCaller?` | one exit per output `id` |
 | `queue_enter` | `queueId`, `entries?` | `admitted`, `timeout`, `key:<digits>` per entry, `caller_ended_call` |
 | `queue_end` | `queueId` | `next` |
+| `counter` | `counterId`, `amount?` (1 to 1,000,000, default 1) | `next` |
 | `hang_up` | none | none |
 
 - **`voice_agent`** hands the call to an agent branch. `transferred.picked_up` fires when a transfer target answers; `transferred.ended` when that call ends.
@@ -178,6 +180,7 @@ A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a
   - `stickyByCaller: true` sends the same caller number to the same output each time.
 - **`queue_enter`** holds the caller in a call queue until a slot is free (`admitted`). `timeout` fires after the queue's `max_wait_secs`; a `timeout` edge needs a queue with a non-zero `max_wait_secs`. `entries` (same shape as `menu`) are keys that let the caller leave the queue while waiting.
 - **`queue_end`** frees the caller's queue slot, then takes `next`. Place it where the queued part of the call is over, for example on the agent's exits.
+- **`counter`** adds `amount` to a workspace counter (`counterId`, a `ctr_...` id from `fertigai_counters_list`, see counters.md) and takes `next` at once: it plays nothing and the caller does not wait. Every pass counts, so a call that loops through the node twice counts twice. The increment records the phone call (read with `fertigai_calls_counters`) and no agent or branch. If counting fails, or the counter was archived after the flow was saved, the call still takes `next`.
 - **`hang_up`** ends the call.
 
 ### Validation rules
@@ -186,9 +189,9 @@ A create or update that breaks a rule answers 422 and names the failing path, fo
 - Node ids are unique and non-empty; every edge's `source` and `target` are nodes of the flow.
 - `sourceHandle` must be an exit of the source node, and each exit has at most one edge.
 - Every node is reachable from the entry.
-- The branch after `transferred.picked_up`, `connected.picked_up` or `caller_ended_call` may hold only `opening_hours` and `queue_end` nodes: the caller is already talking to someone or gone, so nothing may play. Do not put `hang_up` there.
-- No loop made only of instant nodes (`balancer`, `opening_hours`, `queue_end`, and `queue_enter` on a disabled queue); a loop must pass a node that plays or waits.
-- Every agent branch, audio, schedule and queue the graph names exists in this workspace.
+- The branch after `transferred.picked_up`, `connected.picked_up` or `caller_ended_call` may hold only `opening_hours`, `queue_end` and `counter` nodes: the caller is already talking to someone or gone, so nothing may play. Do not put `hang_up` there.
+- No loop made only of instant nodes (`balancer`, `opening_hours`, `queue_end`, `counter`, and `queue_enter` on a disabled queue); a loop must pass a node that plays or waits.
+- Every agent branch, audio, schedule and queue the graph names exists in this workspace, and every counter is an active counter of it (an archived one fails on `data.counterId`); a `counter` node's `amount` is a whole number from 1 to 1,000,000.
 
 Smallest valid flow (answers and hangs up):
 ```json
@@ -315,6 +318,8 @@ Every phone call of the workspace, inbound and outbound, whichever way it was ro
 - `call_flow_id` and `flow_steps`: the call flow that handled the call and the nodes it passed (empty when the number was attached to an agent branch);
 - `queue_events`: queue entries and their outcome;
 - `preparation`: what the pre-conversation functions did while the call rang. Only returned when the key also has Agents-View, and absent when none ran.
+
+`fertigai_calls_counters` lists the counter increments the call's `counter` nodes made (see counters.md).
 
 A call holds caller phone numbers. The tools return what the key's role may see in the portal, nothing more.
 
