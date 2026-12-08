@@ -182,11 +182,20 @@ fertigai_scheduled_functions_create {
   "connection_bindings": [{ "role": "default", "connection_public_id": "conn_..." }]
 }
 ```
-- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status` and error. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
+- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status`, error, `managed_by` and `preset_key` (see Runs a connection keeps below). `fertigai_scheduled_functions_get` returns one run with the same fields. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
 - There is no update. To change a run, delete it and create it again.
 - `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. Deleting the pending run of a recurring series stops the series. A series also stops on its own when a bound connection is deleted. A run that is running right now gives `409`; wait for it to finish, then delete the next pending run. Finished runs are also cleaned up automatically after a while.
+- A run a connection keeps can't be deleted: see below.
 - Only a `general` function can be scheduled; another type fails with `422: function <fn_...> is a <type> function; only general functions can be scheduled`.
 - Creating needs Agents-Edit and Integrations; deleting needs Agents-Edit.
+
+### Runs a connection keeps
+Some connection types come with their own recurring runs of a built-in function preset. While such a connection is connected, the workspace keeps those recurring series for it, and their runs show up in `fertigai_scheduled_functions_list` next to your own:
+- `managed_by` is `{ "kind": "connection", "id": "conn_..." }`, naming the connection that keeps the run. It is `null` or absent on runs you scheduled yourself.
+- `preset_key` is the key of the built-in function preset the run calls; `function_public_id` is empty and `function_name` is the preset's name. `preset_key` is empty on your own runs.
+- The run uses the connection itself as its binding, and its interval and jitter come with the connection type.
+- These series don't count toward the 50 recurring series of the workspace.
+- They are read-only: `fertigai_scheduled_functions_delete` answers `409: the scheduled function is managed by its connection; it changes and goes away only with the connection`. To stop them, disconnect the connection (`fertigai_connections_disconnect`): the series ends shortly after (its pending run is removed; one running right now finishes without a next run), and a new series starts when it is connected again. Deleting the connection (`fertigai_connections_delete`) removes all of its runs, finished ones included.
 
 ## Example
 ```
