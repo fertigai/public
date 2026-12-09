@@ -47,6 +47,32 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 - Pick the type when you create the function. `fertigai_functions_update { type }` changes it only while every use fits the new type; otherwise it fails with `422: the function has <n> use(s) that don't fit the new type`. `fertigai_function_usages { id }` lists the uses; move or detach the ones that don't fit first.
 - Calls between scripts target `tool` or `general` functions. The callee gets `params` and only the connections the call binds in `options.connections` (scripting.md, Connections for a called function); a `tool` reached through `functions.invoke` inside an agent's run also gets that run's `conversation_id` and `agent_id`. A call to a `pre_conversation` or `post_conversation` function still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets one already fails. Put shared logic in a tool or general function that thin typed functions call.
 
+### Visual call_function node
+In a `visual_graph` (style `2`), a `call_function` node calls another `tool` or `general` function. Its `data` (here the function declares a role `crm` in its `connections`, of the same type as the target's `default` role):
+```
+{
+  "target_function_id": "fn_...",
+  "target_function_name": "crm_lookup",
+  "params": "{ phone: ctx.params.phone }",
+  "output_name": "result",
+  "connection_bindings": [{ "role": "default", "value": "crm" }]
+}
+```
+- `target_function_name` is the target's `key`, `params` a JavaScript expression (default `{}`), and `output_name` the variable that holds the call's `{ status, data }`.
+- `connection_bindings` (optional) gives the target its connections: one `{ role, value }` per role the target declares. `value` is one of the roles this function declares in the same request's `connections`, or a connection id (`conn_...`). Leave a role out to leave it unbound. Anything other than a list of `{ role, value }` strings (role names, or a `conn_` id as the value) is a `422` naming the node.
+- The node compiles to `functions.invoke('<key>', <params>, { connections: { <role>: '<value>' } })`, so the scripting rules apply at run time (scripting.md, Connections for a called function). A `conn_` value counts only when a member with the Integrations admin permission saves the function.
+- `create` and `update` check every node whose `target_function_name` is a function key of the workspace against the target's declared roles, and refuse the save with `422: <code>: the call_function node's connection bindings don't fit the called function`. The error does not name the node: find the node whose target declares the role, or whose binding holds the value, in the code:
+
+| Code | Meaning |
+| - | - |
+| `connection_not_allowed:<role>` | The target declares no such role. |
+| `caller_role_unknown:<value>` | The value is neither a role this function declares nor a `conn_` id. |
+| `connection_not_found:<id>` | No connection of the workspace has this id. |
+| `connection_type_mismatch:<got>:<want>` | The role or connection is of another type than the target role. |
+| `connection_required:<role>` | A required role of the target is left unbound. |
+
+- A disconnected connection does not block the save; the call fails at run time with `connection_disconnected` until it is reconnected.
+
 ## `ctx` and return value per type
 Every type gets `ctx.params` (the arguments, matching `parameter_schema`), `ctx.event` (what triggered the run, see scripting.md) and, when roles are declared, `ctx.connection` (the `default` role's credentials) and `ctx.connections[role]`. On top of that:
 - **`tool`**: `conversation_id` and `agent_id` when an agent calls it mid-conversation; `event.type` is `agent-invocation`. No transcript or conversation history.

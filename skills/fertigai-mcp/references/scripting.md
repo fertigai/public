@@ -87,7 +87,7 @@ A refused binding fails the call before the target runs: `invoke` returns `422` 
 
 A built-in integration preset that needs extra permissions also refuses with `connection-permission-required` when the bound connection does not grant them.
 
-The visual `call_function` node passes no connections yet: its target must not declare a required role.
+A visual `call_function` node binds connections the same way through its `connection_bindings` (functions.md, Visual call_function node).
 
 **Tasks**
 - Bodies are the task REST bodies with snake_case keys (see tasks.md); an unknown key throws. `task` is a task id (`tsk_...`), a migrated ticket id (`tkt_...`), or a key such as `"SUP-12"`. Scripts act for the workspace, so private task types are included. Writes from a script that a task trigger started (directly or through scripts it called) do not fire task triggers again.
