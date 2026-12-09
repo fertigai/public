@@ -103,7 +103,7 @@ fertigai_agent_branch_post_conversation_functions_replace {
 - `fertigai_connections_disconnect { id }` deletes the stored credentials and sets `status` to disconnected. The connection and its bindings stay, but integrations that use it cannot reach the external system until it is reconnected. A recurring run the connection keeps (functions.md, Runs a connection keeps) ends shortly after the disconnect and starts again on reconnect.
 - `fertigai_connections_reconnect { id, fields }` stores a full new credential set and sets `status` to connected. Use it to rotate the credentials of a connected connection too. `422` when its type is no longer available to the workspace.
 
-**Delete.** `fertigai_connections_delete { id }` removes the connection and its credentials permanently. `409` while an attachment role or a function key still uses it: rebind or remove those first. Deleting it also removes the scheduled runs it keeps.
+**Delete.** `fertigai_connections_delete { id }` removes the connection and its credentials permanently. `409` while an attachment role or a function key still uses it, or a function's saved script names it as a connection id (`options.connections`, scripting.md): the message counts each. Rebind or remove those, or change or delete those functions, first. Deleting it also removes the scheduled runs it keeps.
 
 ```
 fertigai_connections_catalogue {}
