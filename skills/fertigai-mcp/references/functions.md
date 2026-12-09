@@ -45,7 +45,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 
 - A slot accepts only its type. Attaching a function of another type as a tool, to the pre- or post-conversation list, to a mail hook, a task trigger or a standalone key fails with `422: <fn_...> is a <type> function; this needs a <type> function`. Integration presets carry a type too (integrations.md).
 - Pick the type when you create the function. `fertigai_functions_update { type }` changes it only while every use fits the new type; otherwise it fails with `422: the function has <n> use(s) that don't fit the new type`. `fertigai_function_usages { id }` lists the uses; move or detach the ones that don't fit first.
-- Calls between scripts target `tool` or `general` functions. The callee gets `params` and no connections; a `tool` reached through `functions.invoke` inside an agent's run also gets that run's `conversation_id` and `agent_id`. A call to a `pre_conversation` or `post_conversation` function still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets one already fails. Put shared logic in a tool or general function that thin typed functions call.
+- Calls between scripts target `tool` or `general` functions. The callee gets `params` and only the connections the call binds in `options.connections` (scripting.md, Connections for a called function); a `tool` reached through `functions.invoke` inside an agent's run also gets that run's `conversation_id` and `agent_id`. A call to a `pre_conversation` or `post_conversation` function still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets one already fails. Put shared logic in a tool or general function that thin typed functions call.
 
 ## `ctx` and return value per type
 Every type gets `ctx.params` (the arguments, matching `parameter_schema`), `ctx.event` (what triggered the run, see scripting.md) and, when roles are declared, `ctx.connection` (the `default` role's credentials) and `ctx.connections[role]`. On top of that:
@@ -159,7 +159,7 @@ A function key authenticates calls to a function. Every attachment gets its own 
 ## Run history
 - `fertigai_function_executions_list` lists a function's runs, newest first: status, duration, what triggered the run, and the attachment and key used.
 - `fertigai_agent_function_executions_list` lists the function runs of one agent, optionally only those of one attachment (`attached_function_id`).
-- `fertigai_function_executions_get` returns one run in full: the parameters it got, the return value (or a note that it was too large to keep), logs, the error and the triggering event. It needs Agents-Edit; the two list tools need Agents-View.
+- `fertigai_function_executions_get` returns one run in full: the parameters it got, the return value (or a note that it was too large to keep), logs, the error and the triggering event (`trigger_event`; for a run another script started with connections, its `connections` lists `[{ role, connection_id }]`). It needs Agents-Edit; the two list tools need Agents-View.
 
 ## Scheduled runs
 A scheduled run calls a function at a set time with fixed parameters: once, or on repeat.
@@ -182,7 +182,7 @@ fertigai_scheduled_functions_create {
   "connection_bindings": [{ "role": "default", "connection_public_id": "conn_..." }]
 }
 ```
-- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status`, error, `managed_by` and `preset_key` (see Runs a connection keeps below). `fertigai_scheduled_functions_get` returns one run with the same fields. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
+- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status`, error, `managed_by` and `preset_key` (see Runs a connection keeps below). `fertigai_scheduled_functions_get` returns one run with the same fields. Runs a script scheduled with `functions.schedule` show the connections the script bound in `connection_bindings` too. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
 - There is no update. To change a run, delete it and create it again.
 - `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. Deleting the pending run of a recurring series stops the series. A series also stops on its own when a bound connection is deleted. A run that is running right now gives `409`; wait for it to finish, then delete the next pending run. Finished runs are also cleaned up automatically after a while.
 - A run a connection keeps can't be deleted: see below.

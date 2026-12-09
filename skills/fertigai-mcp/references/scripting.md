@@ -43,7 +43,51 @@ Global; the same set is available to every function type.
 - `llm.sendStructured(prompt, schema, opts?)` -> `Promise<object>`. `schema` is a field map (value = a description string, or `{ type, description }`; `type` is `string`|`number`|`integer`|`boolean`, with a `[]` suffix for arrays; a nested object nests the map). Every schema field is required in the reply. Both throw on failure.
 
 **Other functions**
-- `functions.invoke(key, params?)` -> `{ status, data }`. Calls another workspace function by its `key` (the slug shown in `fertigai_functions_get`, not the `fn_` id). The target must be a `tool` or `general` function, and it runs without connections. Throws on error. Nesting is capped at 3 levels.
+- `functions.invoke(key, params?, options?)` -> `{ status, data }`. Calls another workspace function by its `key` (the slug shown in `fertigai_functions_get`, not the `fn_` id). The target must be a `tool` or `general` function. `options.connections` gives it connections (see Connections for a called function below); without it the target runs with none. A refused call returns its `status` (for example `422`) with a problem in `data`, whose `detail` names the reason. Throws on error. Nesting is capped at 3 levels. The target's parameters are kept in its run history, so never pass credentials as params: bind the connection instead.
+- `functions.schedule(key, runAt, params?, options?)` -> `{ id, runAt }`. Runs a `tool` or `general` function at `runAt` (an ISO 8601 string or a `Date`) with `params` as its `ctx.params`. `options` = `{ everySeconds?, jitterSeconds?, connections? }`: with `everySeconds` (at least 300) it runs again every that many seconds until the pending run is cancelled; `jitterSeconds` (at most `everySeconds`) adds a random 0 to that many seconds to each interval; `connections` works as for `invoke`. Throws when the call is refused, with the reason in the message. The run shows up in `fertigai_scheduled_functions_list`.
+- `functions.unschedule(id)` -> `Promise<void>`. Cancels a run created with `schedule`; fails once it has started.
+
+**Connections for a called function**
+`options.connections` maps each connection role the called function declares to the connection it runs with, at most 8 entries. The value is either one of the calling function's own roles, which passes on the connection the calling run holds under that role, or a connection id (`conn_...`). The called function reads it as `ctx.connections[role]` (`ctx.connection` for `default`). Roles you leave out stay unbound, and a call that leaves a required role of the called function unbound is refused, even when it names no connections at all.
+```ts
+// Caller: a general function whose saved `connections` are
+//   [{ "role": "default", "slug": "<helpdesk type>", "required": true },
+//    { "role": "crm", "slug": "<crm type>", "required": true }]
+// Callees: the tool `crm_lookup` and the general function `crm_followup`, each with
+//   [{ "role": "default", "slug": "<crm type>", "required": true }]
+export async function run(ctx) {
+  const found = await functions.invoke('crm_lookup', { phone: ctx.params.phone }, {
+    connections: { default: 'crm' },
+  })
+  if (found.status !== 200) return { status: found.status, data: found.data }
+  await functions.schedule('crm_followup', new Date(Date.now() + 3600 * 1000), { phone: ctx.params.phone }, {
+    connections: { default: 'crm' },
+  })
+  return { status: 200, data: found.data }
+}
+```
+- **Role values** pass on what the calling run holds: the connection bound to the caller's role by its attachment, key, task trigger, scheduled run or test. A role the caller declares but this run holds no connection for (an optional one left unbound) leaves the called role unbound.
+- **Connection ids** count only when the caller's saved script names them as a literal string written inline in the call (`functions.invoke(key, params, { connections: { default: 'conn_...' } })`; a map or options object built elsewhere does not count) and the script was saved by a member with the Integrations admin permission. A computed id (a variable, `ctx.params`, a template with substitutions), an id the saved script does not contain (for example only in an unsaved draft you test), an id of another workspace, and every id after a member without that permission changes the script are refused until such a member saves the script again. Prefer role values; they also work in copied functions and integration sources.
+- The roles and ids are checked against the caller as saved, so save the caller before you test a chained call with `fertigai_functions_test` (its `function_id` and `connection_bindings` bind the caller's roles for the test).
+- A scheduled run stores the resolved connections, so every run of a series uses them; `fertigai_scheduled_functions_get` and `fertigai_scheduled_functions_list` show them as `connection_bindings`. A deleted connection behind a required role ends the series.
+- The called run's `ctx.event.connections` (and `trigger_event.connections` in `fertigai_function_executions_get`) lists `[{ role, connection_id }]`. Credentials are never stored in run history.
+- An `options.connections` that is not an object of strings with role-name keys, or has more than 8 entries, throws `TypeError: connections must map role names to roles or connection ids` before the call.
+
+A refused binding fails the call before the target runs: `invoke` returns `422` with problem type `connection-binding-invalid` and `schedule` throws. The `detail` starts with a code:
+
+| Code | Meaning |
+| - | - |
+| `connection_not_allowed:<role>` | The called function declares no such role. |
+| `caller_role_unknown:<value>` | The value is neither a role of the calling function nor a `conn_` id. |
+| `connection_not_granted:<id>` | The id is not a literal of the caller's saved script, was saved by a member without the Integrations admin permission, or is not a connection of this workspace. |
+| `connection_not_found:<id>` | The connection the calling run holds under that role is gone. |
+| `connection_type_mismatch:<got>:<want>` | The connection's type differs from the role's type (the caller's or the called function's). |
+| `connection_disconnected:<id>` | The connection is not connected. |
+| `connection_required:<role>` | A required role of the called function is left unbound. |
+
+A built-in integration preset that needs extra permissions also refuses with `connection-permission-required` when the bound connection does not grant them.
+
+The visual `call_function` node passes no connections yet: its target must not declare a required role.
 
 **Tasks**
 - Bodies are the task REST bodies with snake_case keys (see tasks.md); an unknown key throws. `task` is a task id (`tsk_...`), a migrated ticket id (`tkt_...`), or a key such as `"SUP-12"`. Scripts act for the workspace, so private task types are included. Writes from a script that a task trigger started (directly or through scripts it called) do not fire task triggers again.
@@ -94,7 +138,7 @@ Global; the same set is available to every function type.
 
 ## ctx and return shape differ by function type
 Every type returns `{ status: <int 100-599>, data: <any> }`. functions.md (Types) has each type's full `ctx` and what happens to `data`:
-- **`tool`**: `ctx.params`, `event`, `connection(s)` (none when another script calls it), and `conversation_id` / `agent_id` when an agent calls it, directly or through a `functions.invoke` chain.
+- **`tool`**: `ctx.params`, `event`, `connection(s)` (when another script calls it, only those the call binds in `options.connections`), and `conversation_id` / `agent_id` when an agent calls it, directly or through a `functions.invoke` chain.
 - **`pre_conversation`**: the conversation about to start (channel, caller and called number, variables); `data` is the pre-conversation output.
 - **`post_conversation`**: the finished conversation (`conversation`, `transcript`, `summary`, `classification`, `variables`, `workspace`), plus `params` and `event`.
 - **`general`**: `ctx.params` and `event`, plus `mail` for a mail hook and `task` for a task trigger.
