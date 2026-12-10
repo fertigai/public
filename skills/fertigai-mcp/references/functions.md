@@ -22,7 +22,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 | `fertigai_function_executions_list` | `function_id`, `cursor?`, `page_size?` |
 | `fertigai_function_executions_get` | `function_id`, `execution_id` |
 | `fertigai_agent_function_executions_list` | `agent_id`, `attached_function_id?`, `cursor?`, `page_size?` |
-| `fertigai_scheduled_functions_list` | `status?`, `cursor?`, `page_size?` |
+| `fertigai_scheduled_functions_list` | `status?`, `managed?`, `cursor?`, `page_size?` |
 | `fertigai_scheduled_functions_get` | `id` |
 | `fertigai_scheduled_functions_create` | `function_id`, `run_at`, `params?`, `repeat_every_seconds?`, `repeat_jitter_seconds?`, `connection_bindings?` |
 | `fertigai_scheduled_functions_delete` | `id` |
@@ -208,7 +208,7 @@ fertigai_scheduled_functions_create {
   "connection_bindings": [{ "role": "default", "connection_public_id": "conn_..." }]
 }
 ```
-- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status`, error, `managed_by` and `preset_key` (see Runs a connection keeps below). `fertigai_scheduled_functions_get` returns one run with the same fields. Runs a script scheduled with `functions.schedule` show the connections the script bound in `connection_bindings` too. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`).
+- `fertigai_scheduled_functions_list` returns runs with the latest `run_at` first: function, `params`, `run_at`, `repeat_every_seconds` (recurring runs only), `repeat_jitter_seconds` (0 for none), `connection_bindings`, `status`, error, `managed_by` and `preset_key` (see Runs a connection keeps below). `fertigai_scheduled_functions_get` returns one run with the same fields. Runs a script scheduled with `functions.schedule` show the connections the script bound in `connection_bindings` too. Filter with `status`: `pending`, `running`, `succeeded` or `failed` (any other value is a `400`), and with `managed`: `true` lists only the runs a connection keeps, `false` only the others.
 - There is no update. To change a run, delete it and create it again.
 - `fertigai_scheduled_functions_delete` cancels a pending run or removes a finished one for good. Deleting the pending run of a recurring series stops the series. A series also stops on its own when a bound connection is deleted. A run that is running right now gives `409`; wait for it to finish, then delete the next pending run. Finished runs are also cleaned up automatically after a while.
 - A run a connection keeps can't be deleted: see below.

@@ -29,6 +29,8 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 | `fertigai_connections_disconnect` | `id` |
 | `fertigai_connections_reconnect` | `id`, `fields` |
 | `fertigai_connections_delete` | `id` |
+| `fertigai_connections_setup_get` | `id` |
+| `fertigai_connections_setup_action` | `id`, `action_id` |
 
 **Remote MCP servers**
 | Tool | Args |
@@ -89,7 +91,7 @@ fertigai_agent_branch_post_conversation_functions_replace {
 ```
 
 ## Connections
-**Types.** `fertigai_connections_catalogue` lists the connection types the workspace can create (built-in types plus those of installed integration sources): `data.presets` and `data.categories`. Each type has `slug`, `name`, `description`, `category`, `enabled`, `kind` (`1` = credentials, `2` = OAuth) and the credential `fields` (`key`, `label`, `kind`: `1` text, `2` password, `3` email, `4` URL, `5` subdomain; `required`, `placeholder`, `helper_text`, `kind_data`). Pass `locale` (for example `de`) for translated names and descriptions; the default is English.
+**Types.** `fertigai_connections_catalogue` lists the connection types the workspace can create (built-in types plus those of installed integration sources): `data.presets` and `data.categories`. Each type has `slug`, `name`, `description`, `category`, `enabled`, `kind` (`1` = credentials, `2` = OAuth), `has_setup` (a connection of this type has a setup page, see Setup pages below) and the credential `fields` (`key`, `label`, `kind`: `1` text, `2` password, `3` email, `4` URL, `5` subdomain; `required`, `placeholder`, `helper_text`, `kind_data`). Pass `locale` (for example `de`) for translated names and descriptions; the default is English.
 
 **Only credential types can be created over MCP.** A type with `kind: 2` (OAuth) needs a sign-in in the browser: tell the user to connect it in the portal.
 
@@ -113,6 +115,21 @@ fertigai_connections_create {
 }
 ```
 Take the field keys from the type's `fields` in the catalogue; the keys above are only an example.
+
+### Setup pages
+Some connection types need one more step after the credentials are stored, which their provider drives: for example confirming a sign-in in the provider's own account, or choosing which account or location to use. These types have `has_setup: true` in `fertigai_connections_catalogue`, and each of their connections has a setup page.
+
+- `fertigai_connections_setup_get { id }` returns the connection's current setup page in `data`. The provider defines its content, so read it as free-form JSON: it typically holds a status (for example ready, pending or needing attention), values or steps for the user, and, while the setup is not finished, one `action` with an `id` and a label. Each call asks the provider live; call it again to see progress.
+- `fertigai_connections_setup_action { id, action_id }` runs that action and returns the fresh setup page. `action_id` must be the `action.id` the current page offers: read the page first, and pass the id exactly as it is. Any other id is `404`. The action calls the provider, so it can have side effects there (it may, for example, send a confirmation request to the account). Run it only when the user asks for that step.
+
+Errors for both: `404` for a connection whose type has no setup page (or an `action_id` the page does not offer); `422` for a disconnected connection (reconnect it first); `502` when the provider's setup failed, `503` when it is unavailable and `504` when it timed out. Try again later; after an action failed this way, read the page again before you repeat it, as the provider may have acted anyway.
+
+```
+fertigai_connections_setup_get { "id": "conn_..." }
+// data: { "status": "pending", ..., "action": { "id": "send_confirmation", "label": { ... } } }
+fertigai_connections_setup_action { "id": "conn_...", "action_id": "send_confirmation" }
+```
+The fields and the action id above are only an example; use what the page returns.
 
 ## Remote MCP servers
 A remote MCP server's tools become workspace functions: one read-only function per tool, listed by `fertigai_functions_list` with `source: "mcp"` (functions.md). Attach them to a branch like any function. Scripts call a tool directly as `mcp["<slug>"]["<tool>"](params)` (or `mcp.<slug>.<tool>(params)` when the slug has no `-`).
@@ -182,6 +199,7 @@ The provider and preset names above are examples; take them from `provider` and 
 - Sending only the changed fields to `fertigai_mcp_servers_update`. It replaces the server's settings: send every field.
 - Changing an MCP server's URL or token and not calling `fertigai_mcp_servers_sync`.
 - Deleting a connection that is still bound (409), or uninstalling a source while connections of its types exist (409).
+- Running a setup action with an id the current setup page does not offer (404), or running one the user did not ask for: it acts in the provider's system.
 - Inventing a source version id. Only `latest_version_id` and `installed_version_id` are known.
 
-Permissions: the integration catalogue and function presets need Agents-View. The connection types, connections and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.
+Permissions: the integration catalogue and function presets need Agents-View. The connection types, connections (setup pages and actions too) and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.

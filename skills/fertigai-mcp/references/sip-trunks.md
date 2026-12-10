@@ -19,7 +19,7 @@ Shared conventions (ids, errors, permissions) are in the skill index (SKILL.md).
 | `fertigai_sip_trunks_test_call_start` | `id`, `to_number`, `agent_id`, `caller_id?` |
 | `fertigai_sip_trunks_test_call_get` | `id`, `call_id` |
 | `fertigai_sip_trunks_test_call_end` | `id`, `call_id` |
-| `fertigai_sip_trunks_health` | `id` |
+| `fertigai_sip_trunks_health` | `id`, `fail_on_unhealthy?` |
 
 - `fertigai_sip_trunks_list` returns the workspace's trunks with every setting and the last reported registration state (paginated, see SKILL.md). It is also the only way to read one trunk: there is no `get` tool; `search` narrows it to trunks whose name contains the text (case-insensitive). It never contains passwords.
 - `fertigai_sip_trunks_delete` is permanent.
@@ -103,7 +103,7 @@ Rules:
 - `409` when the trunk is disabled or the agent has no active branch; `404` when the trunk or agent is not in the workspace; `400` for an unusable `to_number` or `caller_id`; `503` when telephony is temporarily unavailable.
 
 ## Health
-`fertigai_sip_trunks_health` checks exactly one trunk: pass its `st_` id and it returns that trunk's verdict object. To check several trunks, call it once per trunk. Checking a trunk that authenticates by IP address sends it a live reachability check, so the call can take a few seconds. A result is reused for about 30 seconds.
+`fertigai_sip_trunks_health` checks exactly one trunk: pass its `st_` id and it returns that trunk's verdict object. To check several trunks, call it once per trunk. Checking a trunk that authenticates by IP address sends it a live reachability check, so the call can take a few seconds. A result is reused for about 30 seconds. With `fail_on_unhealthy: true`, an `UNHEALTHY` verdict comes back as a tool error, `503: ` followed by the same verdict under `data`, for a check that only looks at success or failure; every other verdict is returned as usual.
 
 Each verdict has these fields:
 

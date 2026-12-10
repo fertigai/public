@@ -10,7 +10,7 @@ Shared conventions (ids, pagination, errors) are in the skill index (SKILL.md). 
 ## Tools
 | Tool | Args | Notes |
 |---|---|---|
-| `fertigai_knowledge_base_list` | `parent_id?`, `search?`, `cursor?`, `page_size?` | without `parent_id`: every item, at all levels |
+| `fertigai_knowledge_base_list` | `parent_id?`, `search?`, `resolve?`, `cursor?`, `page_size?` | without `parent_id`: every item, at all levels; `resolve: true` fills each item's `breadcrumbs` |
 | `fertigai_knowledge_base_items_get` | `id` | one item |
 | `fertigai_knowledge_base_folders_create` | `name`, `parent_id?`; dynamic: `dynamic: true`, `script`, `schedule`; crawl: `dynamic: true`, `source: "crawl"`, `crawl`, `schedule?` | returns the new folder; a dynamic one syncs right away |
 | `fertigai_knowledge_base_files_create` | `name`, `file_name`, `content_text?` or `content_base64?`, `content_type?`, `parent_id?` | upload, at most 5 MB |
@@ -294,6 +294,7 @@ There is no separate knowledge base attach tool. Attach an item (a folder or a f
 
 ## Common mistakes
 - Expecting `fertigai_knowledge_base_list` without `parent_id` to return only the root: it returns every item at every level. Pass a folder's id to see one level.
+- Expecting `resolve: true` to return a folder's whole subtree: it lists the same items and only fills each item's `breadcrumbs` (its ancestor folders, root first, as `id` and `name`), for example to show where a `search` hit sits.
 - Sending both `content_text` and `content_base64`, or neither.
 - Base64-encoding a text file into `content_text`, or sending a binary file as `content_text`: text goes in `content_text` as is, binary files go in `content_base64`.
 - A `file_name` without one of the allowed extensions, or relying on `content_type` to set the format.
