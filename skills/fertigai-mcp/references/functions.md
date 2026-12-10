@@ -61,7 +61,7 @@ In a `visual_graph` (style `2`), a `call_function` node calls another `tool` or 
 - `target_function_name` is the target's `key`, `params` a JavaScript expression (default `{}`), and `output_name` the variable that holds the call's `{ status, data }`.
 - `connection_bindings` (optional) gives the target its connections: one `{ role, value }` per role the target declares. `value` is one of the roles this function declares in the same request's `connections`, or a connection id (`conn_...`). Leave a role out to leave it unbound. Anything other than a list of `{ role, value }` strings (role names, or a `conn_` id as the value) is a `422` naming the node.
 - The node compiles to `functions.invoke('<key>', <params>, { connections: { <role>: '<value>' } })`, so the scripting rules apply at run time (scripting.md, Connections for a called function). A `conn_` value counts only when a member with the Integrations admin permission saves the function.
-- `create` and `update` check every node whose `target_function_name` is a function key of the workspace against the target's declared roles, and refuse the save with `422: <code>: the call_function node's connection bindings don't fit the called function`. The error does not name the node: find the node whose target declares the role, or whose binding holds the value, in the code:
+- `create` and `update` check every node whose `target_function_name` is a function key of the workspace against the target's declared roles, and refuse the save with `422: <code>: the call_function node's connection bindings don't fit the called function (node_id: <node id>, role: <target role>)`, naming the node and the target role:
 
 | Code | Meaning |
 | - | - |
