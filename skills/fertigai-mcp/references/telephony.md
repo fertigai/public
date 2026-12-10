@@ -23,7 +23,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 |---|---|
 | `fertigai_phone_numbers_list` | `search?` (number or display name), `block_id?`, `exclude_block_members?`, `sip_trunk_id?`, `cursor?`, `page_size?` |
 | `fertigai_phone_numbers_create` | `number`, `sip_trunk_id`, `kind?`, `country_code?`, `display_name?`, `codec_override?` |
-| `fertigai_phone_numbers_update` | `id`, then any of `display_name`, `call_flow_id`, `caller_id_pref`, `called_id_pref`, `codec_override`, and the routing fields `number`, `kind`, `country_code`, `sip_trunk_id` |
+| `fertigai_phone_numbers_update` | `id`, then any of `display_name`, `call_flow_id`, `sip_device_id`, `caller_id_pref`, `called_id_pref`, `codec_override`, and the routing fields `number`, `kind`, `country_code`, `sip_trunk_id` |
 | `fertigai_phone_numbers_delete` | `id` |
 | `fertigai_phone_numbers_countries` | none (only where number buying is enabled, see below) |
 | `fertigai_phone_numbers_prefixes` | `country_code` (only where number buying is enabled) |
@@ -94,7 +94,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 **Permissions**: phone numbers, blocks, branch numbers, call flows and call queues need Telephony-View to read and the Telephony setup admin permission to change. Audio prompts, schedules and holidays need Agents-View to read and Agents-Edit to change. The call log needs Conversations-View.
 
 ## Phone numbers
-Each number has: `id` (`phn_...`), `number`, `display_name`, `type` (`MANAGED` from the platform pool, `CUSTOM` registered by you), `status` (`ACTIVE`, `PENDING`, `INACTIVE`), `kind` (`DID` a public number, `EXTENSION` an internal number of its trunk), `country_code`, `monthly_cost`, `sip_trunk_id`, `call_flow_id` (empty when not bound to a flow), `routing_editable`, `scope`, `caller_id_pref`, `called_id_pref` and `codec_override`.
+Each number has: `id` (`phn_...`), `number`, `display_name`, `type` (`MANAGED` from the platform pool, `CUSTOM` registered by you), `status` (`ACTIVE`, `PENDING`, `INACTIVE`), `kind` (`DID` a public number, `EXTENSION` an internal number of its trunk), `country_code`, `monthly_cost`, `sip_trunk_id`, `call_flow_id` (empty when not bound to a flow), `sip_device_id` (the `sdv_` SIP device the number rings, empty when none), `routing_editable`, `scope`, `caller_id_pref`, `called_id_pref` and `codec_override`.
 
 **Create (bring your own number)**:
 - `number`: E.164 (`+4930123456`) for a `DID`, digits only for an `EXTENSION`. A number exists once per trunk (409 otherwise).
@@ -109,6 +109,7 @@ A new number routes nowhere until you attach it to a branch or bind it to a call
 **Update** (only the fields you send change):
 - `display_name`.
 - `call_flow_id`: a `cfl_` id binds the number to that flow; `""` unbinds it. See "Routing a number" below.
+- `sip_device_id`: an `sdv_` id makes the number ring that SIP device (a desk phone or softphone registered to the workspace); `""` unbinds it. The device must belong to the number's workspace, and SIP devices must be enabled for it (they are enabled by your organization's managers); otherwise `422`. SIP devices are set up in the portal: there is no tool to list them, so take the id from the user or from a number's `sip_device_id`.
 - `caller_id_pref` (the caller ID sent on outbound and transfer calls) and `called_id_pref` (the P-Asserted-Identity header): `INHERIT`, `AUTO`, `DIALED_DID` or `ORIGINAL_CALLER`, in any case; another value is a 400.
 - `codec_override`: leave it out to keep it, `{ "codecs": [] }` to inherit the trunk's list again, or a list to replace it.
 - **Routing fields** `number`, `kind`, `country_code`, `sip_trunk_id`: change only where the number's `routing_editable` is true. They are locked (422) on `MANAGED` numbers, block members, numbers lent to the workspace by the organization, and numbers that route over a shared organization or global SIP trunk. `sip_trunk_id: ""` is a 422: a number always has a trunk.
@@ -131,11 +132,12 @@ Numbers of the workspace already in the range join the block (`adopted_count`); 
 `fertigai_phone_number_blocks_update` only renames the block (members keep their own labels). `fertigai_phone_number_blocks_delete` deletes the block, all its member numbers and their branch attachments.
 
 ## Routing a number
-A number answers **either** an agent branch **or** a call flow:
+A number answers **one** of an agent branch, a call flow or a SIP device:
 - **To an agent branch**: `fertigai_agent_branch_phone_numbers_attach` with `agent_id`, `branch_id` (from `fertigai_agents_get`) and `phone_number_id`. 409 while the number is bound to a call flow, or when it is already attached to that branch. `fertigai_agent_branch_phone_numbers_detach` removes the attachment; the number stays in the workspace, unrouted.
-- **To a call flow**: `fertigai_phone_numbers_update` with `id` and `call_flow_id`. 409 while the number is attached to an agent branch: detach it first. The flow must belong to the same workspace (422 otherwise). `call_flow_id: ""` unbinds it.
+- **To a call flow**: `fertigai_phone_numbers_update` with `id` and `call_flow_id`. 409 while the number is attached to an agent branch or bound to a SIP device: detach or unbind it first. The flow must belong to the same workspace (422 otherwise). `call_flow_id: ""` unbinds it.
+- **To a SIP device**: `fertigai_phone_numbers_update` with `id` and `sip_device_id`. 409 while the number is attached to an agent branch or bound to a call flow. `sip_device_id: ""` unbinds it.
 
-To see what routes where: `call_flow_id` on each phone number, `phone_number_count` on each flow, `fertigai_call_flows_phone_numbers` for one flow, and `fertigai_agent_branch_phone_numbers_list` / `fertigai_agent_phone_numbers_list` for agents.
+To see what routes where: `call_flow_id` and `sip_device_id` on each phone number, `phone_number_count` on each flow, `fertigai_call_flows_phone_numbers` for one flow, and `fertigai_agent_branch_phone_numbers_list` / `fertigai_agent_phone_numbers_list` for agents.
 
 ## Call flows
 A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a disabled flow leaves its numbers unrouted), `graph`, `version` (goes up on every save), `phone_number_count`, `created_at` and `updated_at`. Changes reach the bound numbers on the next call.

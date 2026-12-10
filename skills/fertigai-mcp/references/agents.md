@@ -26,7 +26,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_agent_branch_dynamic_sections_replace` | `agent_id`, `branch_id`, `sections` | full replacement of the section list |
 | `fertigai_agent_branch_pre_conversation_functions_get` | `agent_id`, `branch_id` | the branch's pre-conversation functions in run order (see Pre-conversation) |
 | `fertigai_agent_branch_pre_conversation_functions_replace` | `agent_id`, `branch_id`, `functions` | full replacement of the function list |
-| `fertigai_agent_branch_pre_conversation_test` | `agent_id`, `branch_id`, `channel`, `caller_number?` | runs the branch's pre-conversation functions once and reports the result |
+| `fertigai_agent_branch_pre_conversation_test` | `agent_id`, `branch_id`, `channel`, `caller_number?`, `entry?` (+ `call_flow_public_id`, `call_flow_node_id` or `source_agent_public_id`, `source_branch_public_id`) | runs the branch's pre-conversation functions once and reports the result |
 | `fertigai_agent_branch_post_conversation_functions_get` | `agent_id`, `branch_id` | the branch's post-conversation functions (see Post-conversation) |
 | `fertigai_agent_branch_post_conversation_functions_replace` | `agent_id`, `branch_id`, `functions` | full replacement of the list |
 | `fertigai_prompt_presets_list` | `cursor?`, `page_size?` | reusable prompt texts for chat agents (see Prompt presets) |
@@ -117,7 +117,14 @@ Pre-conversation is enabled per workspace by your organization's managers. While
 
 An entry with an `id` keeps that section and its `key`; an entry without one creates a section; a section you leave out is **deleted**, and an empty list deletes them all. `title` (1 to 120 characters), `default_content` (at most 4,000 characters) and `default_enabled` are required on every entry. More than 20 sections, a value out of bounds, or an `id` listed twice or not of this branch is a `422`. Saving sections syncs the branch like a config change, so the agent's status passes through `SYNCING` (see Sync status and retrying). Needs Agents-Edit.
 
-**Test.** `fertigai_agent_branch_pre_conversation_test { agent_id, branch_id, channel, caller_number? }` runs the branch's saved pre-conversation functions for `channel` (`voice` or `chat`); `caller_number` is a sample caller for a voice test (at most 32 characters, `+` and digits). It returns:
+**Test.** `fertigai_agent_branch_pre_conversation_test { agent_id, branch_id, channel, caller_number? }` runs the branch's saved pre-conversation functions for `channel` (`voice` or `chat`); `caller_number` is a sample caller for a voice test (at most 32 characters, `+` and digits). `entry` sets what starts the run, so you can test the functions as each start would see it:
+  - `direct` (the default when you omit it): the conversation reaches the branch directly;
+  - `call_flow`: a call flow connects the branch. Pass `call_flow_public_id` (`cfl_...`, from `fertigai_call_flows_list`) and `call_flow_node_id`, the `id` of that flow's agent node whose branch is this one (from the flow's `graph` in `fertigai_call_flows_get`);
+  - `handover`: another agent hands the conversation over. Pass `source_agent_public_id` and `source_branch_public_id`, the agent and branch of this workspace handing over.
+
+  Any other `entry`, an unknown flow, a node that is not an agent node of that flow connecting this branch, or a source agent and branch that don't belong together in this workspace is a `422`. The result's `entry` names the start that ran.
+
+It returns:
   - `outcome`: `ready`, `partial`, `rejected` (with `reject_reason`) or `failed`, and the total `duration_ms`;
   - `functions`: each function's `function_id`, `name`, `status` (`ok`, `error`, `timeout`, `skipped`, `rejected`, or `not_run` when it is off for the channel), `duration_ms`, a short `error` kind, and what it `wrote` (section keys, variables, first message, system prompt);
   - the resulting `variables` (`name`, `value`, `source`: `function`, `default` or `system`), `sections` (`key`, `title`, `enabled`, `chars` of the final content, `source`: `function` or `default`) and `first_message` (`text`, `source`: `function`, `branch` or `preset`); a `function` source comes with its `function_id`;

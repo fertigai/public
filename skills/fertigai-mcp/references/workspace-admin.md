@@ -1,7 +1,7 @@
-# Reading workspace admin (members, groups, roles, API keys, licenses, billing)
+# Reading workspace admin (members, groups, roles, API keys, licenses, billing, egress IPs)
 
 ## Overview
-These tools let you read how a workspace is set up: the workspace itself and your role in it, its members and pending invites, team groups, roles and the permission catalogue, API key metadata, products and licenses, the chat models a chat agent can use, and the billing plan and usage.
+These tools let you read how a workspace is set up: the workspace itself and your role in it, its members and pending invites, team groups, roles and the permission catalogue, API key metadata, products and licenses, the chat models a chat agent can use, the billing plan and usage, and the fixed IP addresses the workspace's outbound requests come from.
 
 **Everything here is read-only.** There are no tools to invite, remove or change members, groups, roles, workspace settings or licenses, and none to create, rotate or revoke API keys. Those stay in the portal: tell the user to make the change there, and do not invent a tool for it.
 
@@ -23,6 +23,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_chat_models_list` | `cursor?`, `page_size?` | enabled chat models. Needs the Chat product. |
 | `fertigai_billing_plan_get` | none | the billing plan. Billing admin permission. |
 | `fertigai_billing_usage_get` | `period_start?`, `period_end?` | usage counters for a period. Billing admin permission. |
+| `fertigai_egress_ips_get` | none | whether fixed egress is on, and its IP addresses. Workspace settings admin permission. |
 
 ## Workspace
 `fertigai_workspace_get` returns who you are in the targeted workspace:
@@ -147,11 +148,23 @@ It needs the Chat product.
 
 Changing the plan stays in the portal.
 
+## Fixed egress IPs
+With fixed egress, the workspace's outbound requests come from a small set of fixed IP addresses that a customer can allow in a firewall: requests from its scripts, functions, integrations, remote MCP servers, webhooks and dynamic folder file downloads. Website crawls (crawl folders) do not come from these addresses.
+
+`fertigai_egress_ips_get` returns:
+```json
+{ "fixed_egress_enabled": true, "ips": ["203.0.113.10", "203.0.113.11"] }
+```
+- `fixed_egress_enabled`: whether the workspace's outbound requests come from `ips`.
+- `ips`: the IP addresses to allow; allow all of them. **Empty while `fixed_egress_enabled` is false**: fixed egress is off for the workspace, and requests come from changing addresses. Fixed egress is enabled by your organization's managers; don't hand the user an address list while it is off. If `ips` is empty while `fixed_egress_enabled` is true, no addresses are set up yet: there is nothing to allow, so tell the user that instead of reporting fixed egress as off.
+- The addresses are shared by every workspace that uses fixed egress, so they identify fertig.ai, not this workspace alone: the receiving system should keep authenticating the requests (an API key, a signature) as well.
+
 ## Permissions
 - Workspace and permission catalogue: any workspace member.
 - Members, groups and roles: any workspace member. Pending invites: the Members & roles admin permission.
 - API keys: the API keys & developer admin permission, on a signed-in user connection only.
 - Products and licenses: the Members & roles admin permission. Billing plan and usage: the Billing admin permission.
+- Fixed egress IPs: the Workspace settings admin permission.
 - Chat models: the Chat product.
 
 A call without the permission returns `isError: true` with `403: forbidden`.
@@ -162,3 +175,4 @@ A call without the permission returns `isError: true` with `403: forbidden`.
 - Treating `last_four` as the key: it only identifies a key; the key itself is never returned.
 - Paging `fertigai_members_list`: it is always one page.
 - Looking for a group members tool: members are inside `fertigai_groups_list`.
+- Reading an empty `ips` as "no restriction": with `fixed_egress_enabled: false` fixed egress is off; with `true` no addresses are set up yet.
