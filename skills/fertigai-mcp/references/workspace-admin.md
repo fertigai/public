@@ -139,7 +139,7 @@ Assigning or removing a license stays in the portal.
 - `capabilities`: any of `VISION`, `TOOLS`, `WEB_SEARCH`, `REASONING`;
 - `max_context_length`, `has_image`, `is_new`, `is_enabled`, `sort_order`.
 
-It needs the Chat product.
+It needs the Chat product. In a workspace without it the call fails with `403` `feature not enabled`: retrying won't help, because features such as the Chat product are enabled by your organization's managers. Chat models are only for chat agents; a voice agent's `model` comes from the voice model list in agents.md (Voice models).
 
 ## Billing plan and usage
 - `fertigai_billing_plan_get`: `plan_name`, `price` (decimal string), `currency`, `included_minutes`, `included_agents` (`-1` = unlimited), `billing_cycle` (`MONTHLY` or `YEARLY`), `next_billing_date`. `data` is `null` when the workspace has no plan.

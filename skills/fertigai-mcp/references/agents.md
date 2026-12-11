@@ -41,7 +41,7 @@ The `config` section of `fertigai_agent_branch_configure` (and optionally `ferti
 
 | Field | Type | Notes |
 |---|---|---|
-| `model` | string | prefixed LLM id, e.g. `"mistral/mistral-large-latest"` |
+| `model` | string | voice model id from the branch engine's list, e.g. `"gpt-6-luna"` (see Voice models) |
 | `voice_id` | string | voice id for this branch |
 | `languages` | string[] | BCP-47 codes, e.g. `["en","de"]` |
 | `system_prompt` | string | system instruction; supports `{{ variable }}` tokens |
@@ -58,6 +58,40 @@ The `config` section of `fertigai_agent_branch_configure` (and optionally `ferti
 | `gdpr` | object | `consent_required`, `anonymization` (master switch, number options, per-entity allow list), `data_retention_days`, `recording_enabled` |
 
 Nested groups are optional; omit one to keep backend defaults. The exact sub-fields, defaults, and enums for every group are in `agents-workflow.md`.
+
+## Voice models
+`config.model` (and a `subagent` node's `model` override, see `agents-workflow.md`) is the language model a voice agent runs. Which ids a branch takes depends on its engine: `fertigai_agents_get` shows `agent_engine` on every branch, `AGENT_ENGINE_V1` or `AGENT_ENGINE_V2` (treat any other value as V1). No tool changes the engine or lists voice models, so these are the valid ids:
+
+| Model | `AGENT_ENGINE_V1` | `AGENT_ENGINE_V2` |
+|---|---|---|
+| `gpt-4.1-mini` | default | default |
+| `gpt-5.4` | opt-in | opt-in |
+| `gpt-5.4-mini` | default | default |
+| `gpt-5.4-nano` | default | - |
+| `gpt-5.5` | opt-in | opt-in |
+| `gpt-5.6-sol` | opt-in | opt-in |
+| `gpt-5.6-terra` | opt-in | opt-in |
+| `gpt-5.6-luna` | default | default |
+| `gpt-6-astra` | opt-in | - |
+| `gpt-6-sol` | opt-in | - |
+| `gpt-6-luna` | default | default |
+| `claude-haiku-4-5` | opt-in | - |
+| `claude-sonnet-5` | opt-in | - |
+| `claude-opus-5-5` | opt-in | - |
+| `gemini-3.5-flash` | opt-in | opt-in |
+| `gemini-3.5-flash-lite` | opt-in | opt-in |
+| `gemini-3.8-flash` | opt-in | opt-in |
+| `qwen36-35b-a3b` | default | - |
+| `qwen35-397b-a17b` | opt-in | - |
+| `gpt-5.2` | - | opt-in |
+| `gemini-3.1-flash-lite` | - | opt-in |
+| `gemma-4-31b-it` | - | default |
+
+- `default`: available in every workspace unless it is turned off for the workspace. `opt-in`: available once it is enabled for the workspace. `-`: not offered on that engine.
+- `fertigai_agent_branch_configure` checks `config.model`: one the branch's engine doesn't offer fails with `422` `model "<id>" is not available for this agent's engine`, and one that is not enabled for the workspace with `422` `model "<id>" is not available in this workspace`. A model the branch already has is not checked against the workspace again; on `AGENT_ENGINE_V2` a stored model that is not on the list must still be changed on the next save.
+- `fertigai_agents_create` with a `config` and a `subagent` node's `model` override are not checked, so pick their ids from this table yourself: an id off the list runs the default below.
+- A branch whose stored model is not on its engine's list (an older one) runs `gpt-6-luna`, the default of both engines.
+- Chat models (`fertigai_chat_models_list`, workspace-admin.md) are a separate list for chat agents; never put their ids in a voice agent's `model`.
 
 ## Dynamic variables
 `dynamic_variables` is an array of `{ name, default_value?, source? }`. `name` must match `^[a-zA-Z_][a-zA-Z0-9_]*$`, a shape the backend enforces on function output assignment targets and on the variables an attachment creates (see attachments.md). Declared names are unique regardless of case and the `system__` prefix is reserved in every casing, so `city` beside `City`, the same name twice, or a name like `SYSTEM__x` or `System__x` is a `422` on every write that carries the list (branch config update, configure, create with a config). Reference a variable anywhere in config strings, prompts, and welcome messages with `{{ name }}`. References are case-sensitive and are never corrected for you, so write the declared spelling exactly: `{{ City }}` does not resolve to a declared `city`. Workflow expression edges and Update Context nodes may only reference a **declared** variable, or the save is rejected; a transfer `dynamicVariable` naming `City` instead of `city` saves without complaint and resolves empty at call time, and a `DynamicVariable` parameter source naming `City` beside a declared `city` never creates `City`: configure stores that attachment as stale until it uses the declared spelling, and a single attachment write or a `usage_fixes` entry answers `422` (see attachments.md). Function outputs can also be written back into a variable (see attachments.md).
