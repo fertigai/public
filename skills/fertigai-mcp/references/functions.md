@@ -30,7 +30,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 ## Fields
 - `type`: `tool`, `pre_conversation`, `post_conversation` or `general` (see Types). Required on `create`; on `update` omit it to keep the type. Responses return it as a number: `1` tool, `2` pre_conversation, `3` post_conversation, `4` general; the server also accepts that number, so a read can be sent back as it is (the tool schema lists only the names).
 - `style`: integer. `1` = Script (a JavaScript function, the common case), `2` = Visual (the drag-and-drop builder, which uses `visual_graph` instead of `script`), `3` = HTTP (one HTTP request; `http_request` instead of `script`, see HTTP functions below).
-- `parameter_schema`: the arguments the agent must supply, `{ "parameters": [{ "key", "description", "type", "required" }] }`. `key` and `type` are required; `description` defaults to empty, `required` to `false`, and `properties` and `enum_values` to none. `key` is lowercase letters, digits and underscores, starting with a letter, max 32 characters. `type` is an integer: `1` string, `2` boolean, `3` integer, `4` number, `5` object (nested `properties`, a list of parameters), `6` array (`item_schema`, one parameter). `enum_values` restricts a string or integer. Send `{ "parameters": [] }` when the function takes no arguments.
+- `parameter_schema`: the arguments the agent must supply, `{ "parameters": [{ "key", "description", "type", "required" }] }`. `key` and `type` are required; `description` defaults to empty, `required` to `false`, and `properties` and `enum_values` to none. `key` is lowercase letters, digits and underscores, starting with a letter, max 32 characters. `type` is a name: `STRING`, `BOOLEAN`, `INTEGER`, `NUMBER`, `OBJECT` (nested `properties`, a list of parameters) or `ARRAY` (`item_schema`, one parameter). Responses return it as a number (`1` STRING to `6` ARRAY, in that order), and the number is accepted too, so a read can be sent back as it is. `enum_values` restricts a string or integer. Send `{ "parameters": [] }` when the function takes no arguments.
 - `script`: the JavaScript module (see the return contract below).
 - `connections`: the connection roles the script reads, `[{ "role", "slug", "required" }]`, at most 8. `role` is lowercase letters, digits and underscores, max 32 characters; `slug` is a connection type from the workspace's connection catalogue; a non-empty list must contain a required `default` role. The script reads `ctx.connections[role]`, and `ctx.connection` is the `default` role; it can also name a role in place of a connection id in calls to other functions and integration presets (scripting.md). Each place that runs the function binds a connection to each role through its `connection_bindings`, pre-conversation entries included (agents.md, Pre-conversation). Omit it or send `[]` when the function needs no connection. Responses return `connections` in the catalogue entry shape, with the `connected` candidates for each role (integrations.md).
 - `style` is immutable, so `update` does not take it.
@@ -147,7 +147,7 @@ Remote MCP servers are added and synced with the `fertigai_mcp_servers_*` tools 
 When a function is called, an optional parameter (`required: false`) may be omitted or sent as `null`; both count as not supplied, and `null` reaches the script unchanged. A required parameter sent as `null` is rejected as missing.
 
 ## Test before you save
-`fertigai_functions_test` runs a draft (without saving) and returns the outcome and logs. Always test a new or changed `script` (or `visual_graph`, `http_request`) before `create` or `update`. `script` is optional when `http_request` is set.
+`fertigai_functions_test` runs a draft (without saving) and returns the outcome and logs. To try a ready-made catalogue entry as it is, use `fertigai_integration_functions_test` instead (integrations.md, Testing an entry). Always test a new or changed `script` (or `visual_graph`, `http_request`) before `create` or `update`. `script` is optional when `http_request` is set.
 
 - `ctx_params`: the arguments, keyed by parameter key, as the model would send them in a call. The script reads them as `ctx.params`; with a `parameter_schema`, keys the schema doesn't declare are dropped.
 - `parameter_schema`: the schema you will save, in the same form as for `create`. With it, `ctx_params` is checked as in a real call: a missing required argument, a wrong type or a value outside `enum_values` is a `422` naming the parameter. Omit it to run without checks.
@@ -157,8 +157,8 @@ When a function is called, an optional parameter (`required: false`) may be omit
 fertigai_functions_test {
   "script": "export async function run(ctx) {\n  return { status: 200, data: { id: ctx.params.customer_id, team: ctx.params.team } }\n}",
   "parameter_schema": { "parameters": [
-    { "key": "customer_id", "description": "The customer's id", "type": 1, "required": true },
-    { "key": "team", "description": "The team", "type": 1, "enum_values": ["sales", "support"] }
+    { "key": "customer_id", "description": "The customer's id", "type": "STRING", "required": true },
+    { "key": "team", "description": "The team", "type": "STRING", "enum_values": ["sales", "support"] }
   ] },
   "ctx_params": { "customer_id": "C-1042" },
   "parameter_values": { "team": { "source": { "Static": { "value": "sales" } } } }
@@ -183,7 +183,7 @@ An update may not break the places that use the function: agent and workflow att
 ```
 fertigai_functions_update {
   "id": "fn_...", "name": "Customer Lookup", "description": "Find a customer by id.",
-  "parameter_schema": { "parameters": [{ "key": "customer_id", "description": "The customer's id", "type": 1, "required": true }] },
+  "parameter_schema": { "parameters": [{ "key": "customer_id", "description": "The customer's id", "type": "STRING", "required": true }] },
   "script": "export async function run(ctx) {\n  return { status: 200, data: { id: ctx.params.customer_id } }\n}",
   "usage_fixes": [
     { "id": "afn_...", "parameter_values": { "customer_id": { "source": { "Llm": { "description_override": "The customer's id" } } } } },
@@ -249,7 +249,7 @@ fertigai_functions_create {
 fertigai_functions_create {
   "name": "Order Status", "description": "Look up an order's status by its number.",
   "style": 3, "type": "tool",
-  "parameter_schema": { "parameters": [{ "key": "order_number", "description": "The order number", "type": 1, "required": true }] },
+  "parameter_schema": { "parameters": [{ "key": "order_number", "description": "The order number", "type": "STRING", "required": true }] },
   "http_request": { "method": 1, "url": "https://shop.example.com/api/orders/{{params.order_number}}",
     "query": [], "headers": [], "auth": { "kind": 2, "token": "{{secrets.SHOP_API_TOKEN}}" },
     "body": { "kind": 1, "content": "" }, "version": 1 }
