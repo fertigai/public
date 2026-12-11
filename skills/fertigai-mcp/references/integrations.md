@@ -99,7 +99,7 @@ fertigai_agent_branch_post_conversation_functions_replace {
 
 **Read.** `fertigai_connections_list` returns every connection in `data.data` (not paginated); `fertigai_connections_get` returns one. Each has `id`, `slug`, `name`, `status` (`1` connected, `2` disconnected), `secret_public_id` (the `sec_` id of the stored credentials, never their value) and timestamps.
 
-**Use.** Bind a connection to a role through `connection_bindings` when you attach an integration or a function (see Attaching above, functions.md). Scripts read it as `ctx.connections[role]` (scripting.md).
+**Use.** Bind a connection to a role through `connection_bindings` when you attach an integration or a function (see Attaching above, functions.md). Scripts read it as `ctx.connections[role]` and name it by role in integration preset calls (scripting.md, Connections for an integration preset).
 
 **Rotate or pause.**
 - `fertigai_connections_disconnect { id }` deletes the stored credentials and sets `status` to disconnected. The connection and its bindings stay, but integrations that use it cannot reach the external system until it is reconnected. A recurring run the connection keeps (functions.md, Runs a connection keeps) ends shortly after the disconnect and starts again on reconnect.
@@ -180,8 +180,9 @@ A preset is not copied into a function. Use it in one of two ways:
 
 ```javascript
 export async function run(ctx) {
-  // A preset with a connection: pass the bound connection's public id first.
-  const ticket = await integrations.zendesk.get_ticket(ctx.params.connection_id, { ticket_id: ctx.params.ticket_id });
+  // A preset with a connection: name one of this function's connection roles
+  // (or a conn_ id) first.
+  const ticket = await integrations.zendesk.get_ticket('default', { ticket_id: ctx.params.ticket_id });
   // A preset without a connection.
   const now = await integrations.standalone.now_iso({});
   return { status: 200, data: { ticket, now } };
