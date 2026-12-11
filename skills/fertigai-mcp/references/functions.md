@@ -15,7 +15,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 | `fertigai_functions_create` | `name`, `description`, `style`, `type`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?` |
 | `fertigai_functions_update` | `id`, `name`, `description`, `type?`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?`, `usage_fixes?`, `dry_run?` |
 | `fertigai_functions_delete` | `id` |
-| `fertigai_functions_test` | `script?`, `parameter_schema`, `parameter_values`, `ctx_params?`, `function_id?`, `conversation_public_id?` or `script_ctx?` (post_conversation), `connection_bindings?`, `visual_graph?`, `http_request?` |
+| `fertigai_functions_test` | `script?`, `parameter_schema?`, `ctx_params?`, `parameter_values?`, `function_id?`, `conversation_public_id?` or `script_ctx?` (post_conversation), `connection_bindings?`, `visual_graph?`, `http_request?` |
 | `fertigai_function_usages` | `id` |
 | `fertigai_function_keys_list` | `function_id`, `attached_function_id?` |
 | `fertigai_function_keys_delete` | `function_id`, `key_id` |
@@ -30,7 +30,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 ## Fields
 - `type`: `tool`, `pre_conversation`, `post_conversation` or `general` (see Types). Required on `create`; on `update` omit it to keep the type. Responses return it as a number: `1` tool, `2` pre_conversation, `3` post_conversation, `4` general; the server also accepts that number, so a read can be sent back as it is (the tool schema lists only the names).
 - `style`: integer. `1` = Script (a JavaScript function, the common case), `2` = Visual (the drag-and-drop builder, which uses `visual_graph` instead of `script`), `3` = HTTP (one HTTP request; `http_request` instead of `script`, see HTTP functions below).
-- `parameter_schema`: the arguments the agent must supply, `{ "parameters": [{ "key", "description", "type", "required" }] }`. `key` is lowercase letters, digits and underscores, starting with a letter, max 32 characters. `type` is an integer: `1` string, `2` boolean, `3` integer, `4` number, `5` object (nested `properties`, a list of parameters), `6` array (`item_schema`, one parameter). `enum_values` restricts a string or integer. Send `{ "parameters": [] }` when the function takes no arguments.
+- `parameter_schema`: the arguments the agent must supply, `{ "parameters": [{ "key", "description", "type", "required" }] }`. `key` and `type` are required; `description` defaults to empty, `required` to `false`, and `properties` and `enum_values` to none. `key` is lowercase letters, digits and underscores, starting with a letter, max 32 characters. `type` is an integer: `1` string, `2` boolean, `3` integer, `4` number, `5` object (nested `properties`, a list of parameters), `6` array (`item_schema`, one parameter). `enum_values` restricts a string or integer. Send `{ "parameters": [] }` when the function takes no arguments.
 - `script`: the JavaScript module (see the return contract below).
 - `connections`: the connection roles the script reads, `[{ "role", "slug", "required" }]`, at most 8. `role` is lowercase letters, digits and underscores, max 32 characters; `slug` is a connection type from the workspace's connection catalogue; a non-empty list must contain a required `default` role. The script reads `ctx.connections[role]`, and `ctx.connection` is the `default` role. Omit it or send `[]` when the function needs no connection. Responses return `connections` in the catalogue entry shape, with the `connected` candidates for each role (integrations.md).
 - `style` is immutable, so `update` does not take it.
@@ -148,6 +148,22 @@ When a function is called, an optional parameter (`required: false`) may be omit
 
 ## Test before you save
 `fertigai_functions_test` runs a draft (without saving) and returns the outcome and logs. Always test a new or changed `script` (or `visual_graph`, `http_request`) before `create` or `update`. `script` is optional when `http_request` is set.
+
+- `ctx_params`: the arguments, keyed by parameter key, as the model would send them in a call. The script reads them as `ctx.params`; with a `parameter_schema`, keys the schema doesn't declare are dropped.
+- `parameter_schema`: the schema you will save, in the same form as for `create`. With it, `ctx_params` is checked as in a real call: a missing required argument, a wrong type or a value outside `enum_values` is a `422` naming the parameter. Omit it to run without checks.
+- `parameter_values` (optional): a source per parameter as on an agent attachment, in the four-source shape (attachments.md), to test a `Static`, `Secret` or `DynamicVariable` value. Every parameter you leave out is filled by the model, from `ctx_params`. A source you send has the attachment shape, `description_override` included.
+
+```
+fertigai_functions_test {
+  "script": "export async function run(ctx) {\n  return { status: 200, data: { id: ctx.params.customer_id, team: ctx.params.team } }\n}",
+  "parameter_schema": { "parameters": [
+    { "key": "customer_id", "description": "The customer's id", "type": 1, "required": true },
+    { "key": "team", "description": "The team", "type": 1, "enum_values": ["sales", "support"] }
+  ] },
+  "ctx_params": { "customer_id": "C-1042" },
+  "parameter_values": { "team": { "source": { "Static": { "value": "sales" } } } }
+}
+```
 
 To test a `post_conversation` function with the `ctx` a real run gets (see `ctx` and return value per type), pass exactly one context source: `conversation_public_id` (a past conversation, its transcript, caller and variables) or `script_ctx` (a mock in the same shape: `{ conversation: { id, duration_ms, started_at, ended_at?, caller: { number?, called_number? }, agent: { id, name }, call_outcome?, ended_by? }, transcript: [{ role, content, time_in_call_secs?, sort_order?, tool_calls? }], summary?, classification?, variables? }`). Both, or an unknown field in `script_ctx`, is rejected. An `http_request` draft then accepts the conversation placeholders. A result without the `{ status, data }` envelope still succeeds, with `warnings: ["invalid_return"]`. Without a context source the run gets the plain test `ctx` (`event.type` `manual-test`).
 
