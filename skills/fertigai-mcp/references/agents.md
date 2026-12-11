@@ -64,7 +64,7 @@ Nested groups are optional; omit one to keep backend defaults. The exact sub-fie
 
 | Model | `AGENT_ENGINE_V1` | `AGENT_ENGINE_V2` |
 |---|---|---|
-| `gpt-4.1-mini` | default | default |
+| `gpt-4.1-mini` | - | default |
 | `gpt-5.4` | opt-in | opt-in |
 | `gpt-5.4-mini` | default | default |
 | `gpt-5.4-nano` | default | - |
@@ -142,7 +142,18 @@ Before an inbound call or a chat starts, a branch can run **pre-conversation fun
 
 Pre-conversation is enabled per workspace by your organization's managers. While it is off, every tool here fails with `404: pre-conversation isn't enabled for this workspace.` Don't retry: tell the user it isn't enabled and that your organization's managers can enable it.
 
-**Functions.** A pre-conversation function is a function of type `pre_conversation` (see functions.md) that the branch runs before the conversation; a function of another type is refused with a `422` (`<fn_...> is a <type> function; this needs a pre_conversation function`). `fertigai_agent_branch_pre_conversation_functions_get` returns `[{ id, function_id, name, run_inbound, run_chat, position, also_tool }]` in run order; `also_tool` is true when the same function is also attached to the branch or agent as a tool. `fertigai_agent_branch_pre_conversation_functions_replace` is a **full replacement**, not a patch: read the list, edit it (add, remove, reorder: the list order is the run order), and send the whole list back as `functions`. Each entry needs `function_id`, `run_inbound` (run before inbound calls) and `run_chat` (run before chats); you can send the entries as you read them, the other fields are ignored. A function you leave out is detached as a pre-conversation function (a tool attachment of the same function stays), an empty list detaches them all, and an entry with both flags false never runs. More than 20 functions, a function listed twice, or one not in the workspace is a `422`. Needs Agents-Edit and Integrations, also for an empty list.
+**Functions.** A pre-conversation function is a function of type `pre_conversation` (see functions.md) that the branch runs before the conversation; a function of another type is refused with a `422` (`<fn_...> is a <type> function; this needs a pre_conversation function`). `fertigai_agent_branch_pre_conversation_functions_get` returns `[{ id, function_id, name, run_inbound, run_chat, position, also_tool, connection_bindings }]` in run order; `also_tool` is true when the same function is also attached to the branch or agent as a tool, and `connection_bindings` lists the connection bound to each of the function's connection roles. `fertigai_agent_branch_pre_conversation_functions_replace` is a **full replacement**, not a patch: read the list, edit it (add, remove, reorder: the list order is the run order), and send the whole list back as `functions`. Each entry needs `function_id`, `run_inbound` (run before inbound calls) and `run_chat` (run before chats); you can send the entries as you read them, the other fields but `connection_bindings` (see Connections) are ignored. A function you leave out is detached as a pre-conversation function (a tool attachment of the same function stays), an empty list detaches them all, and an entry with both flags false never runs. More than 20 functions, a function listed twice, or one not in the workspace is a `422`. Needs Agents-Edit and Integrations, also for an empty list.
+
+**Connections.** An entry can carry `connection_bindings`: `[{ "role": "<role>", "connection_public_id": "conn_..." }]`, one per connection role the function declares (functions.md). The function's script reads them as `ctx.connections[role]` and can name them by role in integration preset calls (scripting.md). They are checked like the bindings of any other attachment, and a binding that doesn't fit is a `422`: `connection_required:<type>` (a required role left unbound; `<type>` is the role's connection type), `connection_not_allowed:<role>` (a role the function doesn't declare), `connection_type_mismatch:<got>:<want>` (a connection of another type), or a connection that is not in the workspace or not connected. Leave the field out of an entry to keep its stored bindings; bindings sent back as you read them are checked again, so a bound connection that has since been disconnected refuses the whole call. To change only the order or the flags, drop `connection_bindings` from the entries you send back. Send an empty list to remove them, which only works while the function declares no required role.
+```
+fertigai_agent_branch_pre_conversation_functions_replace {
+  "agent_id": "agt_...", "branch_id": "br_...",
+  "functions": [
+    { "function_id": "fn_...", "run_inbound": true, "run_chat": true,
+      "connection_bindings": [{ "role": "default", "connection_public_id": "conn_..." }] }
+  ]
+}
+```
 
 **Dynamic sections.** `fertigai_agent_branch_dynamic_sections_get` returns `[{ id, key, title, default_content, default_enabled, position }]` in prompt order. A function addresses a section by its `key`, which is derived from the title when the section is created and never changes. `fertigai_agent_branch_dynamic_sections_replace` is a **full replacement**, not a patch:
 1. Read the list with `fertigai_agent_branch_dynamic_sections_get`.

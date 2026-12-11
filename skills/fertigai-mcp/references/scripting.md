@@ -123,8 +123,24 @@ A visual `call_function` node binds connections the same way through its `connec
 - `btoa(s)` / `atob(s)` / `base64Encode(s)` / `base64Decode(s)` - UTF-8-aware base64.
 
 **Workspace integrations (dynamic, per workspace)**
-- `ctx.connection` / `ctx.connections[role]`: decrypted credentials of the bound connection(s). `ctx.connections` is keyed by the role the integration or function declares; `ctx.connection` is the `default` role. `integrations.<provider>.<fn>(connectionPublicId, params)` -> `Promise` calls an integration from a script; connectionless ones are `integrations.standalone.<fn>(params)`.
+- `ctx.connection` / `ctx.connections[role]`: decrypted credentials of the bound connection(s). `ctx.connections` is keyed by the role the integration or function declares; `ctx.connection` is the `default` role. `integrations.<provider>.<fn>(connection, params)` -> `Promise` calls an integration from a script (see Connections for an integration preset below); connectionless ones are `integrations.standalone.<fn>(params)`.
 - `mcp.<server>.<tool>(params)` -> `Promise`. Calls a tool on an MCP server registered in the workspace.
+
+**Connections for an integration preset**
+The first argument of `integrations.<provider>.<fn>(connection, params)` names the connection for each role the preset declares. Pass one value for a preset with only a `default` role, or an object `{ <preset role>: value }` for a preset with several roles. Each value is either one of the calling function's own connection roles, which uses the connection the calling run holds under that role, or a connection id (`conn_...`). Prefer roles: the script then works unchanged wherever the function is attached with other connections.
+```ts
+// The calling function declares
+//   [{ "role": "default", "slug": "<crm type>", "required": true },
+//    { "role": "backup", "slug": "<crm type>", "required": false }]
+// and the presets `crm.list_tickets` (role `default`) and `crm.copy_tickets`
+// (roles `default` and `archive`) take <crm type> connections. Names are examples.
+export async function run(ctx) {
+  const tickets = await integrations.crm.list_tickets('default', { open: true })
+  const both = await integrations.crm.copy_tickets({ default: 'default', archive: 'backup' }, {})
+  return { status: 200, data: { tickets, both } }
+}
+```
+A role the calling run holds no connection for (one the function doesn't declare, or an optional one left unbound) refuses the call with `422 connection-role-unbound`. The connection a role names is checked as an id would be: it must be in the workspace and of the preset role's type.
 
 **Not implemented (throw if called):** `sms.send`.
 
