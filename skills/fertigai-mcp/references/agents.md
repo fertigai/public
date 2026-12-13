@@ -64,7 +64,6 @@ Nested groups are optional; omit one to keep backend defaults. The exact sub-fie
 
 | Model | `AGENT_ENGINE_V1` | `AGENT_ENGINE_V2` |
 |---|---|---|
-| `gpt-4.1-mini` | - | default |
 | `gpt-5.4` | opt-in | opt-in |
 | `gpt-5.4-mini` | default | default |
 | `gpt-5.4-nano` | default | - |

@@ -17,6 +17,7 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 |---|---|---|
 | `fertigai_integrations_list` | `search?`, `letter?`, `type?`, `locale?`, `cursor?`, `page_size?` | function catalogue entries |
 | `fertigai_integrations_get` | `key`, `locale?` | one function entry with `parameter_schema` |
+| `fertigai_integration_functions_test` | `key`, `params?`, `connection_bindings?`, `confirm_write?` | one test run of a `tool` entry and its `effect` |
 | `fertigai_integration_presets_list` | `locale?` | the function presets scripts can call |
 
 **Connections**
@@ -61,7 +62,7 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
   category: "ticketing", icon: "...", source: "zendesk" | null,
   connections: [ { role: "default", slug: "zendesk", required: true,
                    connected: [ { public_id: "conn_...", name: "Support desk" } ] } ],
-  attachable: true,
+  attachable: true, effect: "READ" | "WRITE", write_guard: "confirm" | null,
   parameter_schema: { ... }   // get only
 }
 ```
@@ -69,6 +70,8 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 - `family` (absent when the entry has no variants): one integration step can ship several type variants, each its own entry with its own `key`, grouped by (`source`, `family`). A `family` is scoped to its `source`: two sources may use the same family, so never group by `family` alone. For example the Zendesk ticket steps are `post_conversation` presets: `zendesk_create_ticket_post`, `zendesk_update_ticket_post` and `zendesk_delete_ticket_post`, in the families `zendesk_create_ticket`, `zendesk_update_ticket` and `zendesk_delete_ticket`. Attach the variant whose `type` fits the slot.
 - `connections`: the roles the script reads through `ctx.connections[role]` (`ctx.connection` is the `default` role). `slug` is the connection type; `connected` lists the workspace connections of that type you can bind. An entry with an empty `connections` needs no connection. Custom functions declare their roles the same way (functions.md) and are bound through the same `connection_bindings`.
 - `parameter_schema.parameters[].ui` (get only): how the portal's attach form shows a parameter: `label`, `help`, `picker`, `scope_param`, `setup_only`, `advanced`, `choice_labels`, `default_value`. The model never sees these hints. A `setup_only` parameter is configured when you attach the entry, not by the model: give it a `Static` source (see attachments.md).
+- `effect`: `READ` when running the entry only reads, `WRITE` when it can change data in the connected system (create, send, book, cancel). Treat any other value as `WRITE`. An entry from an installed source that declares none reports `WRITE`.
+- `write_guard` (`null` for most entries): the key of a boolean parameter. The entry writes only when that parameter is `true`, and otherwise only previews.
 - `attachable`: every required role has at least one connected candidate and the entry can run. You can attach an entry whose required role has no candidate; it stays attached and is skipped at runtime until you bind one.
 
 ## Attaching
@@ -162,6 +165,27 @@ fertigai_mcp_servers_create {
 }
 ```
 
+## Testing an entry
+`fertigai_integration_functions_test` runs one `tool` entry once, as an agent's tool call would, without attaching it. Nothing is stored. It runs for real: a `WRITE` entry changes data in the connected system, and this tool cannot undo that.
+- Read the entry with `fertigai_integrations_get` first: `params` follow its `parameter_schema`, and `connection_bindings` names one connection per role (`[{ "role": "default", "connection_public_id": "conn_..." }]`, from that role's `connected` list). An entry with no `connections` needs no bindings.
+- `confirm_write` defaults to `false`. When the run would write (`effect` is `WRITE`, or its `write_guard` parameter is `true` in `params`), first tell the user what the call will do and with which connection, and send `confirm_write: true` only after they explicitly approve that specific call. Never set it on your own, and never carry an earlier OK over to another call. Without it the call fails with `422 write-confirmation-required` and nothing runs.
+- An entry with a `write_guard` runs as `READ` while that parameter is not `true`, so you can preview without confirmation.
+- The result is `{ outcome, data | error, logs, duration_ms, warnings, effect }`, as `fertigai_functions_test` returns it (functions.md), plus the run's `effect`. Connection credentials are replaced with `[redacted]`.
+- Errors: `404 integration-not-found` for a key the workspace's catalogue doesn't list (an entry of a feature your organization's managers haven't enabled is not listed); `422 preset-type-not-testable` for an entry whose `type` is not `tool`; `422 parameter-validation-failed` when `params` don't fit the schema; a `422` for bindings that don't fit the entry's roles (a missing required role, a connection of another type, or one that is not connected).
+- Test runs count against a limit of 30 per minute per user, shared with the other test tools. A `429` says when to call again; nothing ran.
+- A `504` (the run took too long) does not prove that a write didn't happen. Check the connected system before you run it again.
+
+Example: a read, then a write the user approved.
+```
+fertigai_integrations_get { "key": "crm_find_contact" }
+fertigai_integration_functions_test { "key": "crm_find_contact", "params": { "email": "jane@example.com" },
+  "connection_bindings": [ { "role": "default", "connection_public_id": "conn_..." } ] }
+// effect WRITE: ask the user, then, after their OK for this call:
+fertigai_integration_functions_test { "key": "crm_create_contact", "params": { "name": "Jane Doe" },
+  "connection_bindings": [ { "role": "default", "connection_public_id": "conn_..." } ], "confirm_write": true }
+```
+The keys above are examples; take them from the catalogue.
+
 ## Integration sources
 An integration source adds its connection types and function presets to the workspace catalogue.
 
@@ -201,6 +225,7 @@ The provider and preset names above are examples; take them from `provider` and 
 - Changing an MCP server's URL or token and not calling `fertigai_mcp_servers_sync`.
 - Deleting a connection that is still bound (409), or uninstalling a source while connections of its types exist (409).
 - Running a setup action with an id the current setup page does not offer (404), or running one the user did not ask for: it acts in the provider's system.
+- Sending `confirm_write: true` to `fertigai_integration_functions_test` without the user's explicit OK for that specific call, or retrying a write after a `504` without checking the connected system.
 - Inventing a source version id. Only `latest_version_id` and `installed_version_id` are known.
 
-Permissions: the integration catalogue and function presets need Agents-View. The connection types, connections (setup pages and actions too) and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.
+Permissions: the integration catalogue and function presets need Agents-View. Testing a catalogue entry needs Agents-Edit and Integrations. The connection types, connections (setup pages and actions too) and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.
