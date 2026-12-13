@@ -110,7 +110,7 @@ These are managed in the portal for now:
 - connections of OAuth types and remote MCP servers that sign in with OAuth (credential connections and MCP servers without auth or with a bearer token work);
 - SIP trunk health tokens (the credential-free health URLs for uptime monitors);
 - downloading a call's SIP capture (pcap);
-- setting up or listing SIP devices (a phone number can ring one by its id, see references/telephony.md);
+- setting up or listing SIP devices, telephony groups and members' telephony settings (a phone number can ring a member or a telephony group by its id, see references/telephony.md);
 - inviting, removing or changing workspace members, groups, roles, workspace settings or licenses (reading them works, see references/workspace-admin.md);
 - creating, rotating or revoking API keys (their metadata can be read);
 - changing the billing plan;
