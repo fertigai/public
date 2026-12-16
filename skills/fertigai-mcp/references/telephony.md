@@ -306,9 +306,9 @@ fertigai_phone_numbers_update { "id": "phn_...", "call_flow_id": "cfl_..." }
 6. Check with `fertigai_call_flows_phone_numbers { "id": "cfl_..." }`.
 
 ## Call log
-Every phone call of the workspace, inbound and outbound, whichever way it was routed. It is read-only. The SIP capture (pcap) of a call is not available over MCP: download it in the portal.
+Every phone call of the workspace, inbound, outbound and internal, whichever way it was routed, one entry per call: the phones that rang, holds, transfers and consult calls are recorded under the call, never as calls of their own. It is read-only. The SIP capture (pcap) of a call is not available over MCP: download it in the portal.
 
-**List** (`fertigai_calls_list`): newest first. Each call has `public_id` (`tc_...`; pass it as `id` to `fertigai_calls_get`), `direction` (`INBOUND`, `OUTBOUND`), `status` (`INITIATED`, `RINGING`, `IN_PROGRESS`, `TRANSFERRING`, `COMPLETED`, `FAILED`, `NO_ANSWER`, `BUSY`), `from_number`, `to_number`, `agent_name`, `branch_public_id`, `end_reason`, `cost_eur_micros` (1 EUR = 1,000,000), `started_at`, `answered_at`, `ended_at`, `voice_bot_duration_seconds`, `transfer_duration_seconds`, `total_duration_seconds`, `is_test` and `anonymized_at`. Durations and cost are 0 until the call ends.
+**List** (`fertigai_calls_list`): newest first. Each call has `public_id` (`tc_...`; pass it as `id` to `fertigai_calls_get`), `direction` (`INBOUND`, `OUTBOUND`, or `INTERNAL` for a member's call to an extension, member or group), `status` (`INITIATED`, `RINGING`, `IN_PROGRESS`, `TRANSFERRING`, `COMPLETED`, `FAILED`, `NO_ANSWER`, `BUSY`), `from_number`, `to_number`, `agent_name`, `branch_public_id`, `end_reason`, `cost_eur_micros` (1 EUR = 1,000,000), `started_at`, `answered_at`, `ended_at`, `voice_bot_duration_seconds`, `transfer_duration_seconds`, `total_duration_seconds`, `is_test`, `anonymized_at`, `consult_of_call_id` (set only on a consult call, which you read with `fertigai_calls_get`; see consult calls below) and, for a call a member's phone placed, `sip_device_name`, `member_id` (`usr_...`) and `sip_device_id` (`sdv_...`). Durations and cost are 0 until the call ends.
 - Filters combine with AND: `sip_trunk_id` (`st_...`; an unknown trunk gives an empty page, not every call), `status`, `direction`, and the calendar days `start_date` and `end_date` (`YYYY-MM-DD`, both inclusive) in `timezone` (IANA, default UTC). `start_date` after `end_date` is a 400.
 - Paginate with `cursor` as in SKILL.md.
 - `is_test` marks calls placed by a SIP trunk test call. They are real calls, but leave them out when you count calls or sum duration and cost.
@@ -316,7 +316,10 @@ Every phone call of the workspace, inbound and outbound, whichever way it was ro
 
 **Detail** (`fertigai_calls_get` with a call's `public_id` as `id`): `call` (as in the list) plus:
 - `events`: the status timeline;
-- `transfers` (`tct_...`): each transfer attempt with its target number and outcome;
+- `transfers` (`tct_...`): each transfer attempt with its target number and outcome; a transfer a member made names their phone (`sip_device_name`, `member_id`, `sip_device_id`) and, for an attended transfer, its consult call (`consult_call_id`);
+- `legs` (`tcl_...`), oldest first: each member's phone that rang for the call, and each member left out without ringing. A leg has `sip_device_name`, `sip_device_id`, `member_ids`, the user or group it rang for (`ring_target_id`, `usr_...` or `tgr_...`, and `ring_target_name`), `outcome`, `outcome_detail` (a technical cause such as `not_registered`, for support), `sip_status_code`, `transfer_id` (set when a transfer rang it), `started_at`, `answered_at`, `ended_at` and `duration_seconds` (talk time). `outcome` is `ANSWERED`, `NO_ANSWER`, `BUSY`, `DECLINED`, `UNREACHABLE`, `CANCELLED` (another phone answered, the caller hung up or the ring ended), `RATE_LIMITED`, `ERROR`, `FORCE_CLOSED` (still open when the call ended), or for a member left out `DND` (do not disturb), `NO_DEVICE` (no active phone) or `NO_ACCESS` (no access to the workspace); empty while it rings or talks. A leg is part of its call, never a call;
+- `holds` (`tch_...`), oldest first: `held_by` (`DEVICE` for a member's phone, with `sip_device_name`, `member_id`, `sip_device_id` and its `leg_id`; `REMOTE` for the external party), `started_at`, `ended_at` (empty while on hold) and `duration_seconds`;
+- `consult_calls`: the calls a member placed from this call to consult someone before an attended transfer, oldest first, as list entries. A consult call is not listed by `fertigai_calls_list` or a contact's calls; read it with `fertigai_calls_get`, where its `consult_of_call_id` names this call;
 - `ai_sessions`: each stretch an agent handled, with its conversation id (read it with `fertigai_conversations_get`);
 - `call_flow_id` and `flow_steps`: the call flow that handled the call and the nodes it passed (empty when the number was attached to an agent branch);
 - `queue_events`: queue entries and their outcome;
@@ -324,7 +327,7 @@ Every phone call of the workspace, inbound and outbound, whichever way it was ro
 
 `fertigai_calls_counters` lists the counter increments the call's `counter` nodes made (see counters.md).
 
-A call holds caller phone numbers. The tools return what the key's role may see in the portal, nothing more.
+A call holds caller phone numbers. The tools return what the key's role may see in the portal, nothing more. Phone ids (`sdv_...`, in `sip_device_id` on calls, transfers, legs and holds) are returned only to keys with the Telephony setup admin permission and are empty otherwise; `sip_device_name` and `member_id` are always there.
 
 ## Common mistakes
 - Trying to buy a number over MCP. There is no tool for it; buy numbers in the portal. `fertigai_phone_numbers_create` only registers a number you already own on your SIP trunk.
