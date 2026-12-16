@@ -151,14 +151,14 @@ A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a
 `graph` is the editor document `{ "nodes": [...], "edges": [...] }`, sent as a JSON object exactly as `fertigai_call_flows_get` returns it.
 - **Node**: `{ "id", "type", "position": { "x", "y" }, "data": { ... } }`. `id` is any non-empty string, unique in the flow. `position` places the node in the portal editor. `data` keys are camelCase.
 - **Edge**: `{ "id", "source", "sourceHandle", "target" }`. `source` and `target` are node ids; `sourceHandle` is the exit of the source node the edge leaves from.
-- An exit without an edge hangs up for the main exits (`done`, `failed`, `closed`, ...) and does nothing for `caller_ended_call` and the `*.picked_up` exits.
+- An exit without an edge hangs up for the main exits (`done`, `failed`, `closed`, ...) and does nothing for `caller_ended_call` and the `*.picked_up` exits. A `redirect` node's `no_answer` and `busy` without an edge follow its `failed` edge.
 
 ### Node types
 | `type` | `data` | Exits |
 |---|---|---|
 | `entry` | none | `start` |
 | `voice_agent` | `agentId`, `branchId` (a branch of that agent) | `agent_ended_call`, `caller_ended_call`, `transferred.picked_up`, `transferred.ended`, `failed` |
-| `redirect` | `number` (an E.164 number or an internal extension of 1 to 6 digits), `ringTimeoutSecs?` (1 to 120, default 30) | `connected.picked_up`, `connected.ended`, `caller_ended_call`, `failed` |
+| `redirect` | `number` (an E.164 number or an internal extension of 1 to 6 digits), `trunkId?`, `transferMethod?`, `ringTimeoutSecs?` (1 to 120, default 15), `callerId?` | `connected.picked_up`, `connected.ended`, `caller_ended_call`, `no_answer`, `busy`, `failed` |
 | `audio` | `audioId`, `loop?` (default false) | `done`, `caller_ended_call` |
 | `opening_hours` | `scheduleId` | `open`, `closed` |
 | `menu` | `audioId`, `retryAudioId?`, `entries`, `timeoutSecs?`, `interdigitSecs?`, `retries?` | `key:<digits>` per entry, `no_input`, `invalid`, `caller_ended_call` |
@@ -169,7 +169,15 @@ A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a
 | `hang_up` | none | none |
 
 - **`voice_agent`** hands the call to an agent branch. `transferred.picked_up` fires when a transfer target answers; `transferred.ended` when that call ends.
-- **`redirect`** rings an outside number or an internal extension and connects the caller. `failed` covers busy, no answer within `ringTimeoutSecs`, and a rejected call.
+- **`redirect`** rings an outside number or an internal extension and connects the caller. `no_answer` fires when nobody answers within `ringTimeoutSecs`, `busy` when the target is busy, and `failed` for every other miss (declined, unreachable, an error, or a trunk the node cannot use). Leave `no_answer` and `busy` unconnected to treat them like `failed`. The optional keys:
+  - `trunkId`: the SIP trunk (`st_...`) to dial out on. Absent: the trunk the call came in on. Use an `id` from `fertigai_sip_trunks_list` (the workspace's own trunks, each with its `transfer_method`), or the `sip_trunk_id` of one of the workspace's active DIDs from `fertigai_phone_numbers_list` (a trunk the organization shares with the workspace). A trunk the workspace cannot dial out on is a 422 on `data.trunkId`. A disabled trunk saves, but the node then takes `failed` on every call until the trunk is enabled.
+  - `transferMethod`: `DIAL`, `DIAL_RELAY`, `REFER` or `REFER_ATTENDED`, the same values as a trunk's `transfer_method` (see sip-trunks.md). Absent: the trunk's own `transfer_method`, read on each call; when that is `DISABLED` the node takes `failed`. `REFER` and `REFER_ATTENDED` work only over the trunk the call came in on, so with a `trunkId` they are a 422 on `data.transferMethod`.
+  - `ringTimeoutSecs`: whole seconds, 1 to 120, default 15. Ignored for `REFER`.
+  - `callerId`: the number the target sees. `ORIGINAL_CALLER` shows the caller (the workspace number when the caller is anonymous); `WORKSPACE_NUMBER` shows the number the caller dialled, or the workspace's number on the selected trunk. Absent: the dialled number's caller-ID setting.
+
+  Redirect nodes saved before these keys existed read back with `"transferMethod": "DIAL"` and their ring timeout (30 when none was set). Keep those keys when you update the flow: dropping `transferMethod` switches the node to the trunk's own method.
+
+  Example `data`: `{ "number": "+4930123456", "trunkId": "st_...", "transferMethod": "DIAL_RELAY", "ringTimeoutSecs": 20, "callerId": "WORKSPACE_NUMBER" }`.
 - **`audio`** plays a prompt; with `loop: true` it repeats it.
 - **`opening_hours`** takes `open` or `closed` from a schedule, at the moment the caller reaches the node.
 - **`menu`** plays `audioId` and routes on the keys pressed:
@@ -179,7 +187,7 @@ A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a
   - `interdigitSecs`: wait after a digit while a longer entry could still match, 1 to 10 (default 3).
   - `retries`: extra attempts after no input or an invalid key, 0 to 5 (default 2).
 - **`balancer`** splits calls by percentage:
-  - `outputs`: at least 2 items `{ "id": "a", "percent": 50 }`. Percents are whole numbers from 1 to 100 and add up to 100. Each `id` is unique in the node and becomes an exit; it must not be an exit name used elsewhere (`start`, `agent_ended_call`, `caller_ended_call`, `transferred.picked_up`, `transferred.ended`, `connected.picked_up`, `connected.ended`, `failed`, `done`, `open`, `closed`, `admitted`, `timeout`, `next`, `no_input`, `invalid`). Every output needs an edge.
+  - `outputs`: at least 2 items `{ "id": "a", "percent": 50 }`. Percents are whole numbers from 1 to 100 and add up to 100. Each `id` is unique in the node and becomes an exit; it must not be an exit name used elsewhere (`start`, `agent_ended_call`, `caller_ended_call`, `transferred.picked_up`, `transferred.ended`, `connected.picked_up`, `connected.ended`, `failed`, `done`, `open`, `closed`, `admitted`, `timeout`, `next`, `no_input`, `invalid`, `no_answer`, `busy`). Every output needs an edge.
   - `stickyByCaller: true` sends the same caller number to the same output each time.
 - **`queue_enter`** holds the caller in a call queue until a slot is free (`admitted`). `timeout` fires after the queue's `max_wait_secs`; a `timeout` edge needs a queue with a non-zero `max_wait_secs`. `entries` (same shape as `menu`) are keys that let the caller leave the queue while waiting.
 - **`queue_end`** frees the caller's queue slot, then takes `next`. Place it where the queued part of the call is over, for example on the agent's exits.
@@ -195,6 +203,7 @@ A create or update that breaks a rule answers 422 and names the failing path, fo
 - The branch after `transferred.picked_up`, `connected.picked_up` or `caller_ended_call` may hold only `opening_hours`, `queue_end` and `counter` nodes: the caller is already talking to someone or gone, so nothing may play. Do not put `hang_up` there.
 - No loop made only of instant nodes (`balancer`, `opening_hours`, `queue_end`, `counter`, and `queue_enter` on a disabled queue); a loop must pass a node that plays or waits.
 - Every agent branch, audio, schedule and queue the graph names exists in this workspace, and every counter is an active counter of it (an archived one fails on `data.counterId`); a `counter` node's `amount` is a whole number from 1 to 1,000,000.
+- A `redirect` node's `trunkId` is a trunk the workspace can dial out on, and `REFER` or `REFER_ATTENDED` comes without a `trunkId`.
 
 Smallest valid flow (answers and hangs up):
 ```json
@@ -317,7 +326,7 @@ Every phone call of the workspace, inbound, outbound and internal, whichever way
 **Detail** (`fertigai_calls_get` with a call's `public_id` as `id`): `call` (as in the list) plus:
 - `events`: the status timeline;
 - `transfers` (`tct_...`): each transfer attempt with its target number and outcome; a transfer a member made names their phone (`sip_device_name`, `member_id`, `sip_device_id`) and, for an attended transfer, its consult call (`consult_call_id`);
-- `legs` (`tcl_...`), oldest first: each member's phone that rang for the call, and each member left out without ringing. A leg has `sip_device_name`, `sip_device_id`, `member_ids`, the user or group it rang for (`ring_target_id`, `usr_...` or `tgr_...`, and `ring_target_name`), `outcome`, `outcome_detail` (a technical cause such as `not_registered`, for support), `sip_status_code`, `transfer_id` (set when a transfer rang it), `started_at`, `answered_at`, `ended_at` and `duration_seconds` (talk time). `outcome` is `ANSWERED`, `NO_ANSWER`, `BUSY`, `DECLINED`, `UNREACHABLE`, `CANCELLED` (another phone answered, the caller hung up or the ring ended), `RATE_LIMITED`, `ERROR`, `FORCE_CLOSED` (still open when the call ended), or for a member left out `DND` (do not disturb), `NO_DEVICE` (no active phone) or `NO_ACCESS` (no access to the workspace); empty while it rings or talks. A leg is part of its call, never a call;
+- `legs` (`tcl_...`), oldest first: each member's phone that rang for the call, each member left out without ringing, and each number a call flow's `redirect` node rang. A number leg has `target_number`, `sip_trunk_id` (`st_...`, the trunk it went out on, kept after the trunk is deleted), `sip_trunk_name` (empty once deleted), `flow_node_id` (the `redirect` node's `id` in the graph), `transfer_method`, and the `outcome`, `sip_status_code` and times described below; its phone and member fields are empty. A phone leg has `sip_device_name`, `sip_device_id`, `member_ids`, the user or group it rang for (`ring_target_id`, `usr_...` or `tgr_...`, and `ring_target_name`), `outcome`, `outcome_detail` (a technical cause such as `not_registered`, for support), `sip_status_code`, `transfer_id` (set when a transfer rang it), `started_at`, `answered_at`, `ended_at` and `duration_seconds` (talk time). `outcome` is `ANSWERED`, `NO_ANSWER`, `BUSY`, `DECLINED`, `UNREACHABLE`, `CANCELLED` (another phone answered, the caller hung up or the ring ended), `RATE_LIMITED`, `ERROR`, `FORCE_CLOSED` (still open when the call ended), or for a member left out `DND` (do not disturb), `NO_DEVICE` (no active phone) or `NO_ACCESS` (no access to the workspace); empty while it rings or talks. A leg is part of its call, never a call;
 - `holds` (`tch_...`), oldest first: `held_by` (`DEVICE` for a member's phone, with `sip_device_name`, `member_id`, `sip_device_id` and its `leg_id`; `REMOTE` for the external party), `started_at`, `ended_at` (empty while on hold) and `duration_seconds`;
 - `consult_calls`: the calls a member placed from this call to consult someone before an attended transfer, oldest first, as list entries. A consult call is not listed by `fertigai_calls_list` or a contact's calls; read it with `fertigai_calls_get`, where its `consult_of_call_id` names this call;
 - `ai_sessions`: each stretch an agent handled, with its conversation id (read it with `fertigai_conversations_get`);
@@ -343,3 +352,4 @@ A call holds caller phone numbers. The tools return what the key's role may see 
 - Editing the routing fields of a number whose `routing_editable` is false (422). Only the label, caller-ID settings, `call_flow_id` and `codec_override` change there.
 - Deleting a flow, queue, audio or schedule that is still in use (409 names the users). Unbind or edit those first.
 - Counting trunk test calls (`is_test: true`) in call volume, duration or cost.
+- A `redirect` node with `REFER` or `REFER_ATTENDED` and a `trunkId` (422). Drop the `trunkId` or pick `DIAL` or `DIAL_RELAY`.
