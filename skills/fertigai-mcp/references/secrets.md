@@ -14,7 +14,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 ## Tools
 | Tool | Args | Notes |
 |---|---|---|
-| `fertigai_secrets_list` | `search?`, `cursor?`, `page_size?` | metadata only: `id`, `key`, `type`, `description`, `created_at`, and for a dynamic secret its status fields (below). No values, no scripts. |
+| `fertigai_secrets_list` | `search?`, `managed?`, `cursor?`, `page_size?` | metadata only: `id`, `key`, `type`, `description`, `created_at`, `managed_by`, and for a dynamic secret its status fields (below). No values, no scripts. Secrets a connection keeps are hidden unless `managed: true` (below). |
 | `fertigai_secrets_get` | `id` | the same metadata for one secret, plus a dynamic secret's `script`. No value. |
 | `fertigai_secrets_create` | `key`, `type?`, `description?`, static: `value`; dynamic: `script`, `schedule` | a dynamic secret runs its script once right away |
 | `fertigai_secrets_update` | `id`, `description?`, static: `value`; dynamic: `script?`, `schedule?` | rotate a static value, or edit a dynamic secret |
@@ -88,12 +88,19 @@ Create runs the script once. If that run fails, the secret is still created, wit
 - `data` at most 64 KB; a run at most 30 s; `description` at most 500 characters.
 - Every run (create, schedule, Run now, Test) counts as one function run on the usage page; skipped runs don't.
 
+## Secrets a connection keeps
+Some connection types come with their own secrets, with a value the platform generates. The workspace keeps them for the connection while it exists.
+- They carry `managed_by`: `{ "kind": "connection", "id": "conn_...", "key": "..." }`, naming the connection and the connection type's own key for the secret. Their `key` starts with `managed:`. `managed_by` is `null` or absent on every other secret.
+- `fertigai_secrets_list` hides them by default (`managed` omitted or `false`); `managed: true` lists only them. `fertigai_secrets_get` reads one by id.
+- They are read-only: `fertigai_secrets_update` and `fertigai_secrets_delete` answer `409` (`managed-by-connection`: the secret changes and goes away only with the connection).
+- They go away when the connection is deleted (`fertigai_connections_delete`).
+
 ## Rules
 - **No read of values**: there is no get-value or reveal tool, by design.
 - **Type is fixed**: a static secret can't become dynamic or the other way round; create a new secret.
 - **No manual value on a dynamic secret**: `value` on create or update of a dynamic secret is `422`; edit the script or call `fertigai_secrets_run`. Likewise `script` or `schedule` on a static secret is `422`.
 - **Description**: optional on both types, at most 500 characters; an empty string clears it.
-- **Reserved prefixes**: keys starting with `conn:` or `mcp:` are managed by the platform and cannot be created, updated, or deleted here (you get a 400 or 409 error).
+- **Reserved prefixes**: keys starting with `conn:`, `mcp:` or `managed:` are managed by the platform and cannot be created, updated, or deleted here (you get a 400 or 409 error).
 - Deleting a secret that a connection still references is refused with a conflict error; remove the reference first.
 
 ## Common mistakes

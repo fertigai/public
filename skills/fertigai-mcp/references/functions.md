@@ -10,7 +10,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 ## Tools
 | Tool | Args |
 |---|---|
-| `fertigai_functions_list` | `search?`, `source?` (`custom` default, `mcp`, `all`), `type?`, `style?` (`script` or `visual`), `cursor?`, `page_size?` |
+| `fertigai_functions_list` | `search?`, `source?` (`custom` default, `mcp`, `all`), `type?`, `style?` (`script` or `visual`), `managed?`, `cursor?`, `page_size?` |
 | `fertigai_functions_get` | `id` |
 | `fertigai_functions_create` | `name`, `description`, `style`, `type`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?` |
 | `fertigai_functions_update` | `id`, `name`, `description`, `type?`, `parameter_schema`, `script`, `connections?`, `visual_graph?`, `http_request?`, `usage_fixes?`, `dry_run?` |
@@ -143,6 +143,13 @@ Remote MCP servers are added and synced with the `fertigai_mcp_servers_*` tools 
 - They are read-only. `fertigai_functions_update` is rejected with `422` (`preset_link_locked: function is managed by its MCP server and cannot be edited`), and `fertigai_functions_delete` with `409` (`mcp_generated_locked: MCP tool functions cannot be deleted`).
 - Attach one like any function, by its `fn_...` id (attachments.md). Its `parameter_values` are set for you: every parameter is filled by the model, described by the tool's own parameter description, and values you send are replaced.
 
+## Functions a connection keeps
+Some connection types come with their own functions, linked to a built-in function preset. The workspace keeps them for the connection while it exists.
+- They carry `managed_by`: `{ "kind": "connection", "id": "conn_...", "key": "..." }`, naming the connection and the connection type's own key for the function. It is `null` or absent on every other function.
+- `fertigai_functions_list` hides them by default (`managed` omitted or `false`); `managed: true` lists only them, whatever `source` says. `fertigai_functions_get` reads one by id.
+- They are read-only: `fertigai_functions_update` and `fertigai_functions_delete` answer `409` (`managed-by-connection`: the function changes and goes away only with the connection). A mail hook can't run one either (409); the connection's own mail hooks do (webhooks-and-mail-hooks.md).
+- They go away when the connection is deleted (`fertigai_connections_delete`).
+
 ## Optional parameters
 When a function is called, an optional parameter (`required: false`) may be omitted or sent as `null`; both count as not supplied, and `null` reaches the script unchanged. A required parameter sent as `null` is rejected as missing.
 
@@ -257,6 +264,7 @@ fertigai_functions_create {
 ```
 
 ## Common mistakes
+- Looking for a connection's own functions, mail hooks or secrets in a list without `managed: true`: they are hidden by default.
 - Returning a bare value instead of `{ status, data }`: fails as `502`. Always return the two-field object.
 - Forgetting to `await` an outbound primitive (mail, http, ...): the run fails with a "missing await" error.
 - Declaring `connections` without a required `default` role: rejected.

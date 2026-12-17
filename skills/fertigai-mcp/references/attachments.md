@@ -9,7 +9,7 @@ An agent branch calls tools and reads knowledge during a conversation through **
 | `fertigai_agent_attachments_get` | `agent_id`, `branch_id` | current attachment state for the branch |
 | `fertigai_agent_branch_configure` | `agent_id`, `branch_id`, `config?`, `attachments?` | writes config and/or attachments in one call; `config` is documented in agents.md |
 | `fertigai_system_tools_list` | none | the built-in tools available as attachments |
-| `fertigai_knowledge_base_list` | `parent_id?`, `search?`, `cursor?`, `page_size?` | find knowledge-base items' `kbi_...` ids; without `parent_id` it lists every level (see knowledge-base.md) |
+| `fertigai_knowledge_base_list` | `parent_id?`, `search?`, `resolve?`, `cursor?`, `page_size?` | find knowledge-base items' `kbi_...` ids; without `parent_id` it lists every level (see knowledge-base.md) |
 
 ## The read-modify-write loop
 The `attachments` object is declarative and replaces its whole domain: whatever you send for `functions` becomes the entire function-attachment state, and whatever you send for `knowledge_bases` becomes the entire knowledge-base state. There is no partial merge, so anything you leave out is removed - and that includes a whole missing sub-section: an `attachments` object that carries only `knowledge_bases` detaches EVERY function (and vice versa). Always send both sub-sections.

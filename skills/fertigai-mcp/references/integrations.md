@@ -32,6 +32,7 @@ Shared MCP conventions (ids, pagination, errors, permissions) are in the skill i
 | `fertigai_connections_delete` | `id` |
 | `fertigai_connections_setup_get` | `id` |
 | `fertigai_connections_setup_action` | `id`, `action_id` |
+| `fertigai_connections_mail_hook_regenerate` | `id`, `key`, `idempotency_key?` |
 
 **Remote MCP servers**
 | Tool | Args |
@@ -108,7 +109,11 @@ fertigai_agent_branch_post_conversation_functions_replace {
 - `fertigai_connections_disconnect { id }` deletes the stored credentials and sets `status` to disconnected. The connection and its bindings stay, but integrations that use it cannot reach the external system until it is reconnected. A recurring run the connection keeps (functions.md, Runs a connection keeps) ends shortly after the disconnect and starts again on reconnect.
 - `fertigai_connections_reconnect { id, fields }` stores a full new credential set and sets `status` to connected. Use it to rotate the credentials of a connected connection too. `422` when its type is no longer available to the workspace.
 
-**Delete.** `fertigai_connections_delete { id }` removes the connection and its credentials permanently. `409` while an attachment role or a function key still uses it, or a function's saved script names it as a connection id (`options.connections`, scripting.md): the message counts each. Rebind or remove those, or change or delete those functions, first. Deleting it also removes the scheduled runs it keeps.
+**Delete.** `fertigai_connections_delete { id }` removes the connection and its credentials permanently. `409` while an attachment role or a function key still uses it, or a function's saved script names it as a connection id (`options.connections`, scripting.md): the message counts each. Rebind or remove those, or change or delete those functions, first. Deleting it also removes the scheduled runs, functions, mail hooks and secrets it keeps.
+
+**What a connection keeps.** Some connection types come with their own scheduled runs, functions, mail hooks and secrets. Each carries `managed_by` (`{ "kind": "connection", "id": "conn_...", "key": "..." }`) and is read-only: a change answers `409` (`managed-by-connection`). The list tools hide them unless you pass `managed: true` (functions.md, webhooks-and-mail-hooks.md, secrets.md).
+
+**A new mail hook address.** `fertigai_connections_mail_hook_regenerate { id, key, idempotency_key? }` gives a mail hook the connection keeps a new random address and returns the hook with its new `receiving_address`. `key` is the hook's `managed_by.key` (`fertigai_mail_hooks_list` with `managed: true`). The old address stops working at once, so ask the user before you call it, and tell them to update whatever sends mail to the old address. A retry with the same `idempotency_key` (1 to 128 printable ASCII characters) returns the same address; without one, each call rotates again. `404` for an unknown connection or a `key` it keeps no hook under; `409` when another regenerate overtook a retry.
 
 ```
 fertigai_connections_catalogue {}
@@ -225,7 +230,8 @@ The provider and preset names above are examples; take them from `provider` and 
 - Changing an MCP server's URL or token and not calling `fertigai_mcp_servers_sync`.
 - Deleting a connection that is still bound (409), or uninstalling a source while connections of its types exist (409).
 - Running a setup action with an id the current setup page does not offer (404), or running one the user did not ask for: it acts in the provider's system.
+- Regenerating a connection's mail hook address without the user's OK: the old address stops working at once.
 - Sending `confirm_write: true` to `fertigai_integration_functions_test` without the user's explicit OK for that specific call, or retrying a write after a `504` without checking the connected system.
 - Inventing a source version id. Only `latest_version_id` and `installed_version_id` are known.
 
-Permissions: the integration catalogue and function presets need Agents-View. Testing a catalogue entry needs Agents-Edit and Integrations. The connection types, connections (setup pages and actions too) and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.
+Permissions: the integration catalogue and function presets need Agents-View. Testing a catalogue entry needs Agents-Edit and Integrations. The connection types, connections (setup pages and actions and mail hook addresses too) and integration sources (lists, install, uninstall and version changes) need Integrations. MCP server reads (list, get, functions) need Agents-View; their changes and sync need Integrations.
