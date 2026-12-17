@@ -24,6 +24,11 @@ Shared conventions (ids, errors, permissions) are in the skill index (SKILL.md).
 - `fertigai_sip_trunks_list` returns the workspace's trunks with every setting and the last reported registration state (paginated, see SKILL.md). It is also the only way to read one trunk: there is no `get` tool; `search` narrows it to trunks whose name contains the text (case-insensitive). It never contains passwords.
 - `fertigai_sip_trunks_delete` is permanent.
 
+## The Cloud Telephony trunk
+Where Cloud Telephony is enabled for the workspace (features are enabled by your organization's managers), the first page of `fertigai_sip_trunks_list` leads with the platform's Cloud Telephony trunk, named `fertig.ai Cloud Telefonie` (only without `cursor`, and with no `search` or one that is part of that name). It has `type: "CLOUD"` (every other trunk is `MANAGED` or `CUSTOM`) and `extension_count`, the number of extensions on it.
+- It is managed by the platform and read-only: `fertigai_sip_trunks_update`, `fertigai_sip_trunks_delete`, `fertigai_sip_trunks_health` and `fertigai_sip_trunks_test_call_start` answer `409` (`cloud-trunk-managed`) for it.
+- Skip it when you copy a trunk to update it, and don't use its id as a call flow `redirect` node's `trunkId` (telephony.md).
+
 ## Trunk fields
 Required: `name`, `host` (the carrier's SIP host name or IP address), `port` (usually 5060 for UDP and TCP, 5061 for TLS) and `transport` (`UDP`, `TCP` or `TLS`).
 
@@ -80,7 +85,7 @@ The response is the new trunk without its password.
 - an absent `transfer_method` keeps the trunk's transfer method.
 
 The safe pattern:
-1. Find the trunk in `fertigai_sip_trunks_list`.
+1. Find the trunk in `fertigai_sip_trunks_list` (not the Cloud Telephony trunk, `type: "CLOUD"`, which can't be changed).
 2. Copy all of its settings, change only what you need, and leave `password` empty unless you are changing it.
 3. Send every field back with `id`.
 
@@ -100,7 +105,7 @@ A test call is a **real call**: it rings a real phone, it is billed, and the age
 Rules:
 - A start is **not idempotent**: every call places another phone call. Never retry a start after a timeout or a connection error. Ask the user whether the phone rang before you start another.
 - At most 6 test calls per workspace per minute; more return `429`.
-- `409` when the trunk is disabled or the agent has no active branch; `404` when the trunk or agent is not in the workspace; `400` for an unusable `to_number` or `caller_id`; `503` when telephony is temporarily unavailable.
+- `409` when the trunk is disabled or the agent has no active branch, and `409` `cloud-trunk-managed` for the Cloud Telephony trunk; `404` when the trunk or agent is not in the workspace; `400` for an unusable `to_number` or `caller_id`; `503` when telephony is temporarily unavailable.
 
 ## Health
 `fertigai_sip_trunks_health` checks exactly one trunk: pass its `st_` id and it returns that trunk's verdict object. To check several trunks, call it once per trunk. Checking a trunk that authenticates by IP address sends it a live reachability check, so the call can take a few seconds. A result is reused for about 30 seconds. With `fail_on_unhealthy: true`, an `UNHEALTHY` verdict comes back as a tool error, `503: ` followed by the same verdict under `data`, for a check that only looks at success or failure; every other verdict is returned as usual.
@@ -181,5 +186,6 @@ fertigai_sip_trunks_health { "id": "st_..." }
 - Expecting a tool that creates a health URL. Health URLs for uptime monitors are created in the portal.
 - Inventing a trunk id. Call `fertigai_sip_trunks_list` first and take an `st_` id from its result.
 - Calling the health tool without `id`: it checks one trunk per call and refuses a call without one.
+- Updating, deleting, checking or test-calling the Cloud Telephony trunk (`type: "CLOUD"`): it is managed by the platform (409 `cloud-trunk-managed`).
 
 Listing, templates, config and health need the Telephony-View permission. Create, update, delete and test calls need the Telephony setup admin permission.

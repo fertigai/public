@@ -26,7 +26,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 **Inbound mail hooks**
 | Tool | Args |
 |---|---|
-| `fertigai_mail_hooks_list` | `search?` (name or local part), `cursor?`, `page_size?` |
+| `fertigai_mail_hooks_list` | `search?` (name or local part), `managed?`, `cursor?`, `page_size?` |
 | `fertigai_mail_hooks_get` | `id` |
 | `fertigai_mail_hooks_create` | `function_public_id`, `match_type`, `local_part?`, `name?`, `enabled?` |
 | `fertigai_mail_hooks_update` | `id`, `function_public_id`, `match_type`, `local_part?`, `name?`, `enabled?` (full replace) |
@@ -169,6 +169,14 @@ fertigai_mail_hooks_update {
 }
 ```
 
+### Hooks a connection keeps
+Some connection types come with their own mail hooks, at an address the platform picks for each connection. Each runs a function the same connection keeps (functions.md, Functions a connection keeps).
+- They carry `managed_by`: `{ "kind": "connection", "id": "conn_...", "key": "..." }`, naming the connection and the connection type's own key for the hook. It is `null` or absent on every other hook.
+- `fertigai_mail_hooks_list` hides them by default (`managed` omitted or `false`); `managed: true` lists only them. `fertigai_mail_hooks_get` and `fertigai_mail_hook_deliveries_list` work on them as on any hook.
+- They are read-only: `fertigai_mail_hooks_update` and `fertigai_mail_hooks_delete` answer `409` (`managed-by-connection`: the hook changes and goes away only with the connection). A hook you create can't run a function a connection keeps either (409).
+- `fertigai_connections_mail_hook_regenerate { id, key, idempotency_key? }` gives one a new random address: `id` is the connection (`managed_by.id`), `key` the hook's `managed_by.key`. The old address stops working at once, so ask the user first and tell them to update whatever sends mail to it (integrations.md, Connections).
+- They go away when the connection is deleted (`fertigai_connections_delete`).
+
 ### Delivery log
 `fertigai_mail_hook_deliveries_list` returns the hook's 50 most recent deliveries, newest first, not paginated. Each has `id`, `status` (`delivered` or `failed`), `recipient`, `detail` (the error, on failure) and `created_at`.
 
@@ -184,7 +192,7 @@ fertigai_mail_hooks_create {
 
 ## Permissions
 - Webhooks: reads (list, get, event types, deliveries) need Agents-View; create, update, delete and test need Integrations.
-- Mail hooks: reads need Agents-View; create, update and delete need Agents-Edit.
+- Mail hooks: reads need Agents-View; create, update and delete need Agents-Edit. Giving a connection's hook a new address needs Integrations.
 
 ## Deleting
 Deletes are permanent; there is no restore.

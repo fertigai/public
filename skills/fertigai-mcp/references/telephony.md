@@ -53,6 +53,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_call_flows_update` | `id`, `name`, `enabled?`, `graph` (full replace) |
 | `fertigai_call_flows_delete` | `id` |
 | `fertigai_call_flows_phone_numbers` | `id` (the numbers bound to the flow) |
+| `fertigai_call_flows_redirect_trunks` | none (the trunks a `redirect` node may name as `trunkId`) |
 | `fertigai_agent_call_flows_list` | `agent_id` (the flows whose `voice_agent` nodes route to the agent) |
 
 **Call queues**
@@ -94,7 +95,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 **Permissions**: phone numbers, blocks, branch numbers, call flows and call queues need Telephony-View to read and the Telephony setup admin permission to change. Audio prompts, schedules and holidays need Agents-View to read and Agents-Edit to change. The call log needs Conversations-View.
 
 ## Phone numbers
-Each number has: `id` (`phn_...`), `number`, `display_name`, `type` (`MANAGED` from the platform pool, `CUSTOM` registered by you), `status` (`ACTIVE`, `PENDING`, `INACTIVE`), `kind` (`DID` a public number, `EXTENSION` an internal number of its trunk), `country_code`, `monthly_cost`, `sip_trunk_id`, `call_flow_id` (empty when not bound to a flow), `user_id` (the `usr_` member the number rings, empty when none), `telephony_group_id` (the `tgr_` telephony group the number rings, empty when none), `routing_editable`, `scope`, `caller_id_pref`, `called_id_pref` and `codec_override`.
+Each number has: `id` (`phn_...`), `number`, `display_name`, `type` (`MANAGED` from the platform pool, `CUSTOM` registered by you), `status` (`ACTIVE`, `PENDING`, `INACTIVE`), `kind` (`DID` a public number, `EXTENSION` an internal number of its trunk), `country_code`, `monthly_cost`, `sip_trunk_id`, `call_flow_id` (empty when not bound to a flow), `user_id` (the `usr_` member the number rings, empty when none), `telephony_group_id` (the `tgr_` telephony group the number rings, empty when none), `unbound_reason` (why the number lost the member or group it rang: `GROUP_DELETED` or `MEMBER_REMOVED`; empty otherwise, and cleared when it is bound again), `unbound_name` (the deleted group's name with `GROUP_DELETED`, empty otherwise), `routing_editable`, `scope`, `caller_id_pref`, `called_id_pref` and `codec_override`.
 
 **Create (bring your own number)**:
 - `number`: E.164 (`+4930123456`) for a `DID`, digits only for an `EXTENSION`. A number exists once per trunk (409 otherwise).
@@ -170,7 +171,7 @@ A flow has `id` (`cfl_...`), `name` (1 to 255 bytes), `enabled` (default true; a
 
 - **`voice_agent`** hands the call to an agent branch. `transferred.picked_up` fires when a transfer target answers; `transferred.ended` when that call ends.
 - **`redirect`** rings an outside number or an internal extension and connects the caller. `no_answer` fires when nobody answers within `ringTimeoutSecs`, `busy` when the target is busy, and `failed` for every other miss (declined, unreachable, an error, or a trunk the node cannot use). Leave `no_answer` and `busy` unconnected to treat them like `failed`. The optional keys:
-  - `trunkId`: the SIP trunk (`st_...`) to dial out on. Absent: the trunk the call came in on. Use an `id` from `fertigai_sip_trunks_list` (the workspace's own trunks, each with its `transfer_method`), or the `sip_trunk_id` of one of the workspace's active DIDs from `fertigai_phone_numbers_list` (a trunk the organization shares with the workspace). A trunk the workspace cannot dial out on is a 422 on `data.trunkId`. A disabled trunk saves, but the node then takes `failed` on every call until the trunk is enabled.
+  - `trunkId`: the SIP trunk (`st_...`) to dial out on. Absent: the trunk the call came in on. Take an `id` from `fertigai_call_flows_redirect_trunks`: the workspace's own trunks and the organization trunks it has an active DID on, never the Cloud Telephony trunk, each with `name`, `enabled`, `transfer_method` and `has_workspace_number` (whether the workspace has a caller identity on the trunk: without one, the node takes `failed` on every call that did not come in on that trunk, so prefer trunks where it is `true`). Any other trunk is a 422 on `data.trunkId`. A disabled trunk saves, but the node then takes `failed` on every call until the trunk is enabled.
   - `transferMethod`: `DIAL`, `DIAL_RELAY`, `REFER` or `REFER_ATTENDED`, the same values as a trunk's `transfer_method` (see sip-trunks.md). Absent: the trunk's own `transfer_method`, read on each call; when that is `DISABLED` the node takes `failed`. `REFER` and `REFER_ATTENDED` work only over the trunk the call came in on, so with a `trunkId` they are a 422 on `data.transferMethod`.
   - `ringTimeoutSecs`: whole seconds, 1 to 120, default 15. Ignored for `REFER`.
   - `callerId`: the number the target sees. `ORIGINAL_CALLER` shows the caller (the workspace number when the caller is anonymous); `WORKSPACE_NUMBER` shows the number the caller dialled, or the workspace's number on the selected trunk. Absent: the dialled number's caller-ID setting.
