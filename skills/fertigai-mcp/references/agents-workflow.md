@@ -98,11 +98,12 @@ In short: write shared instructions once in `config.system_prompt`, give the Sta
 
 ### speech
 ```
-{ "speed": 1.0, "stability": 0.5, "similarity": 0.75, "tts_model": "balanced",
+{ "stability": 0.5, "similarity": 0.75, "tts_model": "expressive-v4-turbo",
   "ambient_sound": { "enabled": false, "source_id": "office2", "volume": 0.1 } }
 ```
-- `speed` 0.7-1.2 (1.0 = normal); `stability` 0-1 (higher = steadier); `similarity` 0-1.
-- `tts_model`: `"flash"` | `"balanced"` | `"expressive"`.
+- `stability` 0-1 (higher = steadier); `similarity` 0-1.
+- `tts_model`: `"expressive-v4-turbo"` (default) | `"expressive-v4"`. An older value (`"flash"`, `"balanced"`, `"expressive"`, `"expressive-v3"`) that you newly set is accepted but stored as `"expressive-v4-turbo"`. A branch that already has an older value keeps it when you save without changing it, until it is moved to `"expressive-v4-turbo"`.
+- `speed` has no effect on these two models. A branch that still has an older value keeps using its speed (0.7-1.2, 1.0 = normal). You can leave `speed` out: the branch then keeps its current value.
 - `ambient_sound.source_id`: `office1` | `office2` | `restaurant` | `city` | `typing` | `elevator1`..`elevator4`; `volume` 0-1.
 
 ### call
