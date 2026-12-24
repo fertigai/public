@@ -50,7 +50,7 @@ The `config` section of `fertigai_agent_branch_configure` (and optionally `ferti
 | `spelling_patience` | string | `auto` \| `off` |
 | `dynamic_variables` | array | declared variables (see below) |
 | `workflow` | object | the conversation node/edge graph (see `agents-workflow.md`) |
-| `speech` | object | voice tuning: `speed`, `stability`, `similarity`, `tts_model`, `ambient_sound` |
+| `speech` | object | voice tuning: `stability`, `similarity`, `tts_model`, `ambient_sound` (`speed` has no effect on the current voice models) |
 | `call` | object | `max_duration` (sec), `silence_timeout` (sec), `echo_cancellation` (bool) |
 | `post_call_analysis` | object | classification categories, extracted variables, summary, `actions_enabled` (read-only, see Post-conversation) |
 | `security` | object | `rate_limit_per_minute` |
