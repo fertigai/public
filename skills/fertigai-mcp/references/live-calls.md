@@ -79,7 +79,7 @@ New reason keys may appear; treat an unknown one as a refusal and tell the user.
 - `public_id` (`tcca_...`), `action`, `created_at`, `updated_at`;
 - `result`: `PENDING` (still running), `SUCCEEDED` (for ADD and TRANSFER: started), `REFUSED`, or `FAILED` (the telephone system did not answer; the action may or may not have run);
 - `reason`: for `REFUSED` and `FAILED`, a key from the table above;
-- `actor_kind` (`USER`, `API_KEY` or `MCP` for an OAuth connection) and `actor_id` (the member `usr_...`, or the API key's id, empty once the key is no longer known);
+- `actor_kind` (`USER`, `API_KEY`, `MCP` for an OAuth connection or `COPILOT`) and `actor_id` (the member `usr_...`, or the API key's id, empty once the key is no longer known);
 - `target`: for ADD and TRANSFER, the number or agent asked for;
 - the participant acted on, as they were when it ran: `participant_id`, `participant_kind`, `participant_number` (`EXTERNAL`), `participant_leg_id`, `participant_member_id` and `participant_sip_device_name` (`SIP_DEVICE`).
 

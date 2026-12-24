@@ -19,7 +19,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_agent_branch_get` | `agent_id`, `branch_id` | one branch, including its config |
 | `fertigai_agent_branch_create` | `agent_id`, `name`, `from_branch_id` | fork a branch from an existing one |
 | `fertigai_agent_branch_configure` | `agent_id`, `branch_id`, `config?`, `attachments?` | the main "configure the agent" tool: sets a branch's config and/or its function and knowledge-base attachments in one call. Each section is optional; send only what you're changing |
-| `fertigai_agent_set_active_branch` | `agent_id`, `branch_id` | make a branch the live one |
+| `fertigai_agent_set_active_branch` | `agent_id`, `branch_id` | change which branch is the active one; does not move callers (see Branches) |
 | `fertigai_agent_branch_update` | `agent_id`, `branch_id`, `name` | renames a branch; nothing else changes |
 | `fertigai_agent_branch_delete` | `agent_id`, `branch_id` | deletes a branch with its config and attachments; irreversible |
 | `fertigai_agent_branch_dynamic_sections_get` | `agent_id`, `branch_id` | the branch's dynamic sections in prompt order (see Pre-conversation) |
@@ -112,7 +112,11 @@ Reading and re-sending both is the safe default: it stops a config edit from sil
 - Agent create seeds one active branch named "Main".
 - `fertigai_agent_branch_create { agent_id, name, from_branch_id }` forks a branch: it copies the entire config (model, prompt, the whole workflow graph, variables, and every setting group) plus classification categories, extracted variables, and attachments (function attachments, pre- and post-conversation functions, knowledge bases). The new branch is created inactive. A source branch with post-conversation functions also needs Conversations-View and Integrations.
 - A new branch always starts as a copy: `from_branch_id` is required.
-- `fertigai_agent_set_active_branch` makes a branch live.
+- `fertigai_agent_set_active_branch` changes which branch is the active one. It does **not** move callers: phone numbers, call flows and agent transfers (`agent_transfer` nodes and `transfer_to_agent` targets) each name a branch and keep using it. The active branch is used where only the agent is named: SIP trunk test calls, and a live-call `TRANSFER` to the agent, which takes effect at once. `fertigai_agents_get` returns it, and duplicate and copy start from it.
+- To move callers to another branch, point what they come in on at it:
+  - a phone number: `fertigai_agent_branch_phone_numbers_detach` from the old branch, then `fertigai_agent_branch_phone_numbers_attach` to the new one. Calls in between are not answered, so run the two back to back (`fertigai_agent_phone_numbers_list` shows the branch each number is on);
+  - a call flow: set `branchId` in its `voice_agent` node with `fertigai_call_flows_update` (`fertigai_agent_call_flows_list` lists the agent's flows);
+  - an agent transfer: set the new branch as its target in the branch that hands over (`fertigai_agent_branch_configure`).
 - `fertigai_agent_branch_update` renames a branch. To change its config, use `fertigai_agent_branch_configure`.
 - `fertigai_agent_branch_delete` deletes a branch for good. The active branch cannot be deleted (`409`): make another branch active first. Renaming and deleting need Agents-Edit.
 - Deleting an agent, or a branch, that an `agent_transfer` node or a `transfer_to_agent` target on another branch points at is refused with `409`, naming the agent that holds the reference (and the node, for a node); change or remove the node or the target first. References held by the branch being deleted, or by the agent being deleted, do not count.
