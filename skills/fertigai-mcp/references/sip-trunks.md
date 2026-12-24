@@ -22,7 +22,7 @@ Shared conventions (ids, errors, permissions) are in the skill index (SKILL.md).
 | `fertigai_sip_trunks_health` | `id`, `fail_on_unhealthy?` |
 
 - `fertigai_sip_trunks_list` returns the workspace's trunks with every setting and the last reported registration state (paginated, see SKILL.md). It is also the only way to read one trunk: there is no `get` tool; `search` narrows it to trunks whose name contains the text (case-insensitive). It never contains passwords.
-- `fertigai_sip_trunks_delete` is permanent.
+- `fertigai_sip_trunks_delete` is permanent. It answers `409` while the trunk is still needed: `sip-trunk-in-use` (`sip trunk still has phone numbers attached; move or delete them first`) while phone numbers are attached to it, and `sip trunk is used by call flows: <names>` while a call flow's `redirect` node names it as `trunkId`.
 
 ## The Cloud Telephony trunk
 Where Cloud Telephony is enabled for the workspace (features are enabled by your organization's managers), the first page of `fertigai_sip_trunks_list` leads with the platform's Cloud Telephony trunk, named `fertig.ai Cloud Telefonie` (only without `cursor`, and with no `search` or one that is part of that name). It has `type: "CLOUD"` (every other trunk is `MANAGED` or `CUSTOM`) and `extension_count`, the number of extensions on it.
