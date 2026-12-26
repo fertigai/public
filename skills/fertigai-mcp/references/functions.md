@@ -45,7 +45,7 @@ The script is an ES module with a `run(ctx)` export (TypeScript accepted), and t
 
 - A slot accepts only its type. Attaching a function of another type as a tool, to the pre- or post-conversation list, to a mail hook, a task trigger or a standalone key fails with `422: <fn_...> is a <type> function; this needs a <type> function`. Integration presets carry a type too (integrations.md).
 - Pick the type when you create the function. `fertigai_functions_update { type }` changes it only while every use fits the new type; otherwise it fails with `422: the function has <n> use(s) that don't fit the new type`. `fertigai_function_usages { id }` lists the uses; move or detach the ones that don't fit first.
-- Calls between scripts target `tool` or `general` functions. The callee gets `params` and only the connections the call binds in `options.connections` (scripting.md, Connections for a called function); a `tool` reached through `functions.invoke` inside an agent's run also gets that run's `conversation_id` and `agent_id`. A call to a `pre_conversation` or `post_conversation` function still runs for now, but the run is flagged as a wrong target type, and it will be rejected with `wrong_function_type`. Saving a visual graph whose `call_function` node targets one already fails. Put shared logic in a tool or general function that thin typed functions call.
+- Calls between scripts target `tool` or `general` functions. The callee gets `params` and only the connections the call binds in `options.connections` (scripting.md, Connections for a called function); a `tool` reached through `functions.invoke` inside an agent's run also gets that run's `conversation_id` and `agent_id`. A call to a `pre_conversation` or `post_conversation` function is refused: `functions.invoke` and `functions.schedule` throw an error with `error.code` `"wrong_function_type"`. Saving a visual graph whose `call_function` node targets one fails too. Put shared logic in a tool or general function that thin typed functions call.
 
 ### Visual call_function node
 In a `visual_graph` (style `2`), a `call_function` node calls another `tool` or `general` function. Its `data` (here the function declares a role `crm` in its `connections`, of the same type as the target's `default` role):
@@ -58,7 +58,7 @@ In a `visual_graph` (style `2`), a `call_function` node calls another `tool` or 
   "connection_bindings": [{ "role": "default", "value": "crm" }]
 }
 ```
-- `target_function_name` is the target's `key`, `params` a JavaScript expression (default `{}`), and `output_name` the variable that holds the call's `{ status, data }`.
+- `target_function_name` is the target's `key`, `params` a JavaScript expression (default `{}`), and `output_name` the variable that holds the call's `{ status, data }`: the outer `status` says whether the call ran, and the target's own `{ status, data }` is in `data` (scripting.md, Other functions).
 - `connection_bindings` (optional) gives the target its connections: one `{ role, value }` per role the target declares. `value` is one of the roles this function declares in the same request's `connections`, or a connection id (`conn_...`). Leave a role out to leave it unbound. Anything other than a list of `{ role, value }` strings (role names, or a `conn_` id as the value) is a `422` naming the node.
 - The node compiles to `functions.invoke('<key>', <params>, { connections: { <role>: '<value>' } })`, so the scripting rules apply at run time (scripting.md, Connections for a called function). A `conn_` value counts only when a member with the Integrations admin permission saves the function.
 - `create` and `update` check every node whose `target_function_name` is a function key of the workspace against the target's declared roles, and refuse the save with `422: <code>: the call_function node's connection bindings don't fit the called function (node_id: <node id>, role: <target role>)`, naming the node and the target role:
@@ -94,9 +94,9 @@ Every type returns the same envelope, `{ status: <integer 100-599>, data: <any J
 | `tool` | goes to the model as the tool result; response assignments apply (attachments.md) | the agent sees the error |
 | `pre_conversation` | the pre-conversation output (agents.md) | the function is skipped |
 | `post_conversation` | kept in the run history; nothing reads it | the run shows as failed |
-| `general` | returned to an `invoke` or key caller | mail hook, task trigger and scheduled runs show as failed |
+| `general` | returned to an `invoke` or key caller | a key caller gets it as the HTTP status; an `invoke` caller finds it in `data.status`, under an outer `200`; a mail hook, task trigger or scheduled run shows as failed |
 
-For `tool` and `pre_conversation` any other shape fails as `502 function-invalid-return-shape`. For `post_conversation` and `general` a wrong shape still counts as a success for now, but the run history shows "Invalid return", and it will become a failure: always return the envelope. A thrown error surfaces as `500`, a timeout as `504`.
+For `tool` and `pre_conversation` any other shape fails as `502 function-invalid-return-shape`, and so does a `general` function called with a key. For `post_conversation`, and for a run started by a mail hook, a task trigger or a schedule, any return value counts as a success, except `{ status, data }` with a non-2xx status, which fails the run. A thrown error surfaces as `500`, a timeout as `504`.
 
 ## HTTP functions
 A style `3` function is one HTTP request, described by `http_request` (send it on `create`, `update` and `test`, and send no `script`). Enums are integers:
@@ -172,7 +172,7 @@ fertigai_functions_test {
 }
 ```
 
-To test a `post_conversation` function with the `ctx` a real run gets (see `ctx` and return value per type), pass exactly one context source: `conversation_public_id` (a past conversation, its transcript, caller and variables) or `script_ctx` (a mock in the same shape: `{ conversation: { id, duration_ms, started_at, ended_at?, caller: { number?, called_number? }, agent: { id, name }, call_outcome?, ended_by? }, transcript: [{ role, content, time_in_call_secs?, sort_order?, tool_calls? }], summary?, classification?, variables? }`). Both, or an unknown field in `script_ctx`, is rejected. An `http_request` draft then accepts the conversation placeholders. A result without the `{ status, data }` envelope still succeeds, with `warnings: ["invalid_return"]`. Without a context source the run gets the plain test `ctx` (`event.type` `manual-test`).
+To test a `post_conversation` function with the `ctx` a real run gets (see `ctx` and return value per type), pass exactly one context source: `conversation_public_id` (a past conversation, its transcript, caller and variables) or `script_ctx` (a mock in the same shape: `{ conversation: { id, duration_ms, started_at, ended_at?, caller: { number?, called_number? }, agent: { id, name }, call_outcome?, ended_by? }, transcript: [{ role, content, time_in_call_secs?, sort_order?, tool_calls? }], summary?, classification?, variables? }`). Both, or an unknown field in `script_ctx`, is rejected. An `http_request` draft then accepts the conversation placeholders. A result without the `{ status, data }` envelope still succeeds. Without a context source the run gets the plain test `ctx` (`event.type` `manual-test`).
 
 ## Stale usages
 An update may not break the places that use the function: agent and workflow attachments, task triggers that run it, and pending scheduled runs. `fertigai_function_usages { id }` lists every usage before you change anything: agent attachments, task trigger actions, scheduled runs and mail hooks, stale ones first, each with `is_stale`, `stale_reason` (set only when stale) and its `current_values`. It needs Agents-View. If the new parameters or connection roles would leave any of them stale, nothing is saved and the tool returns a `409` error with one line per usage: why it no longer fits, and its `current_values`.
@@ -265,7 +265,7 @@ fertigai_functions_create {
 
 ## Common mistakes
 - Looking for a connection's own functions, mail hooks or secrets in a list without `managed: true`: they are hidden by default.
-- Returning a bare value instead of `{ status, data }`: fails as `502`. Always return the two-field object.
+- Returning a bare value instead of `{ status, data }`: fails as `502` for a `tool` or `pre_conversation` function, and for a `general` function called with a key. Always return the two-field object.
 - Forgetting to `await` an outbound primitive (mail, http, ...): the run fails with a "missing await" error.
 - Declaring `connections` without a required `default` role: rejected.
 - Passing `style` to `update`: it is immutable; omit it.

@@ -129,11 +129,11 @@ Each key of `data` is a name; each value is one of:
 
 ```ts
 export async function run(ctx) {
-  const res = await fetch("https://wiki.example.com/api/pages", {
+  const res = await http.get("https://wiki.example.com/api/pages", {
     headers: { Authorization: `Token ${await secrets.get("WIKI_TOKEN")}` },
   });
-  if (!res.ok) return { status: res.status, data: `wiki answered ${res.status}` };
-  const pages = (await res.json()).data;
+  if (res.status >= 300) return { status: res.status, data: `wiki answered ${res.status}` };
+  const pages = res.data.data;
   const files = {};
   for (const page of pages) {
     files[`${page.slug}.md`] = {
