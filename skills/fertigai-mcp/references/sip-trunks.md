@@ -45,7 +45,6 @@ Optional (an omitted field takes the default shown):
 | `codecs` | Ordered list of `PCMA`, `PCMU`, `G.722`, `G.729`, `G.726`, `Opus`; `G.711` expands to `PCMA`, `PCMU`. The portal's default is `["G.722", "PCMA", "PCMU"]`. |
 | `registration_expiry` | REGISTER expiry in seconds (default 300). |
 | `outbound_proxy` | `host[:port]`; empty = none. |
-| `custom_headers` | Extra SIP headers as a JSON object encoded in a string, for example `"{\"X-Account\":\"42\"}"`; empty = none. Returned as written, so never put a secret in a header. |
 | `media_encryption` | `no` (default), `optional` or `force`. |
 | `caller_id_pref` / `called_id_pref` | The default caller ID and called ID for the trunk's numbers: `AUTO` (empty), `DIALED_DID` or `ORIGINAL_CALLER`. |
 | `identity_header` | The header that presents the caller, for example `P_ASSERTED_IDENTITY`; empty = default. |
@@ -180,7 +179,6 @@ fertigai_sip_trunks_health { "id": "st_..." }
 ## Common mistakes
 - Sending only the changed fields to `fertigai_sip_trunks_update`. It replaces the whole trunk: every omitted field resets. Copy the trunk from `fertigai_sip_trunks_list` and send it all back.
 - Sending a placeholder (`{sip_password}`) or the wrong password on update when you meant to keep it. Leave `password` empty to keep the stored one.
-- Putting a token or password in `custom_headers`. Headers are returned as written in every list.
 - Retrying a test call start after a timeout. It may already be ringing; ask the user first.
 - Placing test calls in a loop. Each one is billed, and the workspace limit is 6 per minute.
 - Expecting a tool that creates a health URL. Health URLs for uptime monitors are created in the portal.
