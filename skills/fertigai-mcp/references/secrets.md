@@ -1,7 +1,7 @@
 # Managing secrets (fertigai_secrets_*)
 
 ## Overview
-A **secret** is an encrypted key/value used by functions and integrations. Secrets are **write-only over this API**: you can create, update, run and delete them, and read their names, status and (for a dynamic secret) script, but you can never read a secret's value back. No tool returns a value.
+A **secret** is an encrypted key/value used by functions and integrations. Secrets are **write-only over this API**: you can create, update, run and delete them, and read their names, status and (for a dynamic secret) script, but no `fertigai_secrets_*` tool returns a secret's value. Functions can read secrets, though, and what one returns or logs is not masked in its run history (`fertigai_function_executions_get`), so a script should never return or log a secret.
 
 A secret is one of two types, chosen at creation and fixed afterwards:
 - **static** (the default): you set the value, and it stays until you set another.
@@ -43,18 +43,16 @@ The run's outcome, not the script's `status`, is what the tools report: `last_st
 
 ```ts
 export async function run(ctx) {
-  const res = await fetch("https://auth.example.com/oauth/token", {
-    method: "POST",
+  const form = Object.entries({
+    grant_type: "client_credentials",
+    client_id: await secrets.get("EXAMPLE_CLIENT_ID"),
+    client_secret: await secrets.get("EXAMPLE_CLIENT_SECRET"),
+  }).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&");
+  const res = await http.post("https://auth.example.com/oauth/token", form, {
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: await secrets.get("EXAMPLE_CLIENT_ID"),
-      client_secret: await secrets.get("EXAMPLE_CLIENT_SECRET"),
-    }),
   });
-  if (!res.ok) return { status: res.status, data: `token endpoint answered ${res.status}` };
-  const body = await res.json();
-  return { status: 200, data: body.access_token };
+  if (res.status >= 300) return { status: res.status, data: `token endpoint answered ${res.status}` };
+  return { status: 200, data: res.data.access_token };
 }
 ```
 

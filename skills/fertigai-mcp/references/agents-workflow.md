@@ -139,15 +139,17 @@ Max inbound calls per minute before rejecting.
   "custom": false, "custom_rules": [ { "enabled": true, "name": "", "prompt": "" } ] }
 ```
 - `focus` refuses off-purpose topics; `manipulation` resists social engineering.
-- `content` is the master toggle; each of the 7 `content_config` categories is `{ enabled, threshold }` where `threshold` is an integer: `1` (low), `2` (medium), or `3` (high) (`0` means unspecified).
+- `content` is the master toggle; each of the 7 `content_config` categories is `{ enabled, threshold }` where `threshold` is an integer: `1` (low), `2` (medium), or `3` (high) (`0` means unspecified). The threshold is the lowest severity that is blocked, so `1` (low) blocks the most and `3` (high) the least.
 
 ### gdpr
 ```
-{ "consent_required": false, "data_retention_days": 90,
-  "recording_retention_days": null, "recording_enabled": true,
+{ "consent_required": false,
+  "recording_retention_days": null, "recording_enabled": false,
   "anonymization": { "enabled": false, "caller_number": true, "called_number": false, "entities": [] } }
 ```
-Values shown are the defaults (an omitted `gdpr` block keeps them; a present block replaces the whole group, with absent fields falling back to these defaults). `data_retention_days` is capped at 36500. `recording_retention_days` controls how long call audio is kept: `null`/omitted follows `data_retention_days`, `0` keeps no audio, and any value is capped at `data_retention_days`.
+`consent_required` is stored but currently has no effect, so don't rely on it.
+
+Values shown are the defaults. `gdpr` is saved as a whole: a field you leave out, or the whole block, goes back to its default, so read the config and send back what you want to keep. `data_retention_days` and `recording_enabled` are the exceptions: a save that leaves one out (the field or the whole block) keeps the branch's current value. A new agent keeps conversations for 30 days. `recording_retention_days` controls how long call audio is kept: `null`/omitted follows `data_retention_days`, `0` keeps no audio, and any value is capped at `data_retention_days`. Both take 0 to 365 days; a new value outside that range is a `422`. A branch that already holds a longer period keeps it and can be saved with it unchanged, but copying it (a new branch, a duplicate, a copy to another workspace) is a `422` until the period is 365 or less.
 
 #### anonymization
 
