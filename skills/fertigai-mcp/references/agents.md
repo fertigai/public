@@ -69,15 +69,11 @@ An empty `welcome_message` in a `config` you pass stays empty. The greeting is p
 - when you switch recording on, tell callers: replace the privacy policy sentence with "This call is recorded. See our privacy policy for details."
 
 ## Call recording
-A new agent does not record calls, and neither does a duplicate or a copy in another workspace. A save that starts keeping recordings (`gdpr.recording_enabled: true`, or a retention raised from 0 days while it is on) needs a person's confirmation:
+A new agent does not record calls, and neither does a duplicate or a copy in another workspace. Switch recording on (`gdpr.recording_enabled: true`, or a retention raised from 0 days while it is on) only when the user asks for it.
 
-1. Read `recording_confirmation_texts` from `fertigai_agents_get` or `fertigai_agent_branch_get`, one text per language. A refused save (`422`, `recording-confirmation-required` or `recording-confirmation-invalid`) carries them too.
-2. Show the user the `text` and the `checkbox` statement in their language, word for word, and ask whether they confirm it. Never confirm on their behalf.
-3. After they agreed, send `gdpr.recording_confirmation: { "text_version": "...", "language": "en" }` with the save.
+Recording starts once the greeting has finished, or with the call when the branch's `agent_engine` is `AGENT_ENGINE_V1` or its `welcome_message` is empty. Everyone on the call has to know by then, ideally from the greeting itself, and their consent is needed where the law requires it. Tell the user so when you switch it on.
 
-The confirmation is stored with the user, the time and the text version. It is never part of a config you read. An agent that already records needs none.
-
-Recording an agent with an empty `welcome_message` starts with the call, before anyone can be told on it. A save (create or configure) then answers with `warnings`: pass them on to the user.
+A save (create or configure) that records without a `welcome_message` answers with `warnings`: pass them on to the user.
 
 ## Voice models
 `config.model` (and a `subagent` node's `model` override, see `agents-workflow.md`) is the language model a voice agent runs. Which ids a branch takes depends on its engine: `fertigai_agents_get` shows `agent_engine` on every branch, `AGENT_ENGINE_V1` or `AGENT_ENGINE_V2` (treat any other value as V1). No tool changes the engine or lists voice models, so these are the valid ids:
@@ -100,8 +96,6 @@ Recording an agent with an empty `welcome_message` starts with the call, before 
 | `gemini-3.5-flash` | opt-in | opt-in |
 | `gemini-3.5-flash-lite` | opt-in | opt-in |
 | `gemini-3.8-flash` | opt-in | opt-in |
-| `qwen36-35b-a3b` | default | - |
-| `qwen35-397b-a17b` | opt-in | - |
 | `gpt-5.2` | - | opt-in |
 | `gemini-3.1-flash-lite` | - | opt-in |
 | `gemma-4-31b-it` | - | default |
