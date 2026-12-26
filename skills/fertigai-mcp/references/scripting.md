@@ -1,7 +1,7 @@
 # fertig.ai script environment (functions)
 
 ## Overview
-Every function type runs the SAME sandboxed JavaScript: an ES module with a single `run(ctx)` export, executed in a sandboxed runtime targeting **ECMAScript 2020**. There is no DOM, no Node.js, no `require`, no npm imports, and no timers (`setTimeout`/`setInterval`); the only capabilities are the built-in primitives below. What differs between the function types (`tool`, `pre_conversation`, `post_conversation`, `general`) is the `ctx` payload and what happens to the returned `data` (see functions.md).
+Every function type runs the SAME sandboxed JavaScript: an ES module with a single `run(ctx)` export, executed in a sandboxed runtime targeting **ECMAScript 2024**. There is no DOM, no Node.js, no `require`, no npm imports, and no timers (`setTimeout`/`setInterval`); the only capabilities are the built-in primitives below. What differs between the function types (`tool`, `pre_conversation`, `post_conversation`, `general`) is the `ctx` payload and what happens to the returned `data` (see functions.md).
 
 **TypeScript is accepted**: scripts may use type annotations, which are stripped before execution (types are editor-only, never enforced at runtime). Only erasable syntax is allowed - `enum`, `namespace`, constructor parameter properties, `<T>expr` assertions, and decorators are rejected at save time. Plain JavaScript works unchanged.
 
@@ -22,7 +22,8 @@ Global; the same set is available to every function type.
 
 **HTTP**
 - `fetch(url, init?)` -> `{ status, ok, statusText, headers, body /* string */, error? }`. Low-level; `init` = `{ method?, headers?, body? }`. Never throws on network failure: you get `status: 0` with `error` set. Fixed 15 s per-request timeout.
-- `http.get/delete(url, init?)`, `http.post/put/patch(url, body?, init?)` -> `{ status, data }`. Higher-level JSON client (serializes the body, parses JSON responses). `init` = `{ headers?, timeoutMs? }` (default 15 s). Unlike `fetch`, THROWS on failure.
+- `http.get/delete(url, init?)`, `http.post/put/patch(url, body?, init?)` -> `{ status, data }`. Higher-level JSON client: serializes the body, and parses the response into `data` when its `Content-Type` is JSON (otherwise `data` is the text). `init` = `{ headers?, timeoutMs? }` (default 15 s). Unlike `fetch`, THROWS when the request fails; a 4xx or 5xx status is returned, not thrown, so check `status`.
+- These are plain objects, not web `Response`s: there is no `res.json()`, `res.text()` or `res.headers.get()`. With `fetch`, use `JSON.parse(res.body)`, and header names in `res.headers` are lowercase. `URL`, `URLSearchParams`, `Headers` and `FormData` don't exist: build query strings and form bodies with `encodeURIComponent`, and pass `fetch` a string `body` (any other value is not sent).
 
 **Secrets**
 - `secrets.get(name)` -> `Promise<string>`. The decrypted workspace secret, or `""` if missing (never throws). A function reads only the secrets its saved script names with a literal key (`secrets.get("KEY")`, also a visual Get secret node or an HTTP `{{secrets.KEY}}`), bound when a member with Integrations access saves the code; any other key, a computed key, or a script changed since then reads as missing until such a member saves it again. A Test run by such a member reads any workspace secret.
@@ -43,7 +44,7 @@ Global; the same set is available to every function type.
 - `llm.sendStructured(prompt, schema, opts?)` -> `Promise<object>`. `schema` is a field map (value = a description string, or `{ type, description }`; `type` is `string`|`number`|`integer`|`boolean`, with a `[]` suffix for arrays; a nested object nests the map). Every schema field is required in the reply. Both throw on failure.
 
 **Other functions**
-- `functions.invoke(key, params?, options?)` -> `{ status, data }`. Calls another workspace function by its `key` (the slug shown in `fertigai_functions_get`, not the `fn_` id). The target must be a `tool` or `general` function. `options.connections` gives it connections (see Connections for a called function below); without it the target runs with none. A refused call returns its `status` (for example `422`) with a problem in `data`, whose `detail` names the reason. Throws on error. Nesting is capped at 3 levels. The target's parameters are kept in its run history, so never pass credentials as params: bind the connection instead.
+- `functions.invoke(key, params?, options?)` -> `{ status, data }`. Calls another workspace function by its `key` (the slug shown in `fertigai_functions_get`, not the `fn_` id). The target must be a `tool` or `general` function. `options.connections` gives it connections (see Connections for a called function below); without it the target runs with none. The result wraps the target's own: the outer `status` says whether the call ran, and `data` is what the target returned. A target that returns `{ status: 404, data }` gives the caller `{ status: 200, data: { status: 404, data } }`, so check `status` first, then `data.status`, and read the payload from `data.data`. The outer `status` is `200` for any returned value, `500` when the target throws and `504` when it times out (neither throws in the caller); a call refused before the target runs returns its `status` (for example `422`). On any outer status but `200`, `data` is a problem whose `detail` names the reason. A target of another type is the exception: the call (`schedule` too) throws an error with `error.code` `"wrong_function_type"`. Nesting is capped at 3 levels. The target's parameters are kept in its run history, so never pass credentials as params: bind the connection instead.
 - `functions.schedule(key, runAt, params?, options?)` -> `{ id, runAt }`. Runs a `tool` or `general` function at `runAt` (an ISO 8601 string or a `Date`) with `params` as its `ctx.params`. `options` = `{ everySeconds?, jitterSeconds?, connections? }`: with `everySeconds` (at least 300) it runs again every that many seconds until the pending run is cancelled; `jitterSeconds` (at most `everySeconds`) adds a random 0 to that many seconds to each interval; `connections` works as for `invoke`. Throws when the call is refused, with the reason in the message. The run shows up in `fertigai_scheduled_functions_list`.
 - `functions.unschedule(id)` -> `Promise<void>`. Cancels a run created with `schedule`; fails once it has started.
 
@@ -60,10 +61,11 @@ export async function run(ctx) {
     connections: { default: 'crm' },
   })
   if (found.status !== 200) return { status: found.status, data: found.data }
+  if (found.data.status !== 200) return { status: found.data.status, data: found.data.data }
   await functions.schedule('crm_followup', new Date(Date.now() + 3600 * 1000), { phone: ctx.params.phone }, {
     connections: { default: 'crm' },
   })
-  return { status: 200, data: found.data }
+  return { status: 200, data: found.data.data }
 }
 ```
 - **Role values** pass on what the calling run holds: the connection bound to the caller's role by its attachment, key, task trigger, scheduled run or test. A role the caller declares but this run holds no connection for (an optional one left unbound) leaves the called role unbound.
@@ -91,7 +93,7 @@ A visual `call_function` node binds connections the same way through its `connec
 
 **Tasks**
 - Bodies are the task REST bodies with snake_case keys (see tasks.md); an unknown key throws. `task` is a task id (`tsk_...`), a migrated ticket id (`tkt_...`), or a key such as `"SUP-12"`. Scripts act for the workspace, so private task types are included. Writes from a script that a task trigger started (directly or through scripts it called) do not fire task triggers again.
-- `tasks.create({ type_id?, title, description?, status_id?, priority?, assignee_user_id?, assigned_group_id?, requester_user_id?, requester_contact_id?, parent?, fields?, label_ids?, tags?, source? })` -> the task. `type_id` is a `tty_` id or a type key (omitted: the built-in type); `priority` is `NONE`|`URGENT`|`HIGH`|`MEDIUM`|`LOW` (default `NONE`); `fields` is keyed by field key; `source` defaults to `PHONE` inside a conversation, else `WEB`. With no requester on a call, the caller's contact becomes the requester, and the run's conversation is linked. Retries are deduplicated: one call creates at most one task.
+- `tasks.create({ type_id?, title, description?, status_id?, priority?, assignee_user_id?, assigned_group_id?, requester_user_id?, requester_contact_id?, parent?, fields?, label_ids?, tags?, source? })` -> the task. `type_id` is a `tty_` id or a type key (omitted: the built-in type); `priority` is `NONE`|`URGENT`|`HIGH`|`MEDIUM`|`LOW` (default `NONE`); `fields` is keyed by field key; `source` defaults to `PHONE` inside a conversation, else `WEB`. With no requester on a call, the caller's contact becomes the requester, and the run's conversation is linked. Retries are deduplicated: one call creates at most one task. `agentic_worker_id` (here and on `tasks.update`, where `""` removes the worker) needs a saved function: the call is refused unless whoever saved the function last could assign agentic workers then (Agentic Workers-Edit) and still can.
 - `tasks.update(task, { title?, description?, status_id?, priority?, assignee_user_id?, assigned_group_id?, requester_user_id?, requester_contact_id?, parent?, type_id?, fields?, labels_add?, labels_remove?, tags_add?, tags_remove?, conversations_link?, conversations_unlink? })` -> the task. Omitted keys stay unchanged; `""` clears; `fields` merges by key and `null` clears one. Sent once, never retried: after a timeout, check with `tasks.get` before retrying.
 - `tasks.comment(task, body)` -> the comment event. Markdown; `[@Name](mention:usr_...)` mentions and subscribes a member. Sent once, never retried.
 - `tasks.get(task)` -> the task, or `null` when it does not exist (does not throw).

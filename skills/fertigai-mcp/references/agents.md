@@ -10,7 +10,7 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 |---|---|---|
 | `fertigai_agents_list` | `search?`, `status?`, `sort?`, `order?`, `cursor?`, `page_size?` | list agents; `status` is `ACTIVE`, `SYNCING`, `INACTIVE` or `ERROR` |
 | `fertigai_agents_get` | `id` | returns the agent plus its full `config`, `branches`, and `active_branch_id` |
-| `fertigai_agents_create` | `name`, `config?` | creates the agent and a "Main" branch; omit `config` for a blank agent |
+| `fertigai_agents_create` | `name`, `config?` | creates the agent and a "Main" branch; omit `config` for built-in defaults, which include an English greeting (see Default greeting) |
 | `fertigai_agents_rename` | `id`, `name` | renames the container only |
 | `fertigai_agents_delete` | `id` | deletes the agent |
 | `fertigai_agents_duplicate` | `id`, `name` | copies the agent in this workspace under a new name (see Duplicating an agent) |
@@ -45,7 +45,7 @@ The `config` section of `fertigai_agent_branch_configure` (and optionally `ferti
 | `voice_id` | string | voice id for this branch |
 | `languages` | string[] | BCP-47 codes, e.g. `["en","de"]` |
 | `system_prompt` | string | system instruction; supports `{{ variable }}` tokens |
-| `welcome_message` | string | first spoken line |
+| `welcome_message` | string | first spoken line; `""` for none (see Default greeting) |
 | `eagerness` | string | `eager` \| `normal` \| `patient` |
 | `spelling_patience` | string | `auto` \| `off` |
 | `dynamic_variables` | array | declared variables (see below) |
@@ -55,9 +55,29 @@ The `config` section of `fertigai_agent_branch_configure` (and optionally `ferti
 | `post_call_analysis` | object | classification categories, extracted variables, summary, `actions_enabled` (read-only, see Post-conversation) |
 | `security` | object | `rate_limit_per_minute` |
 | `guardrails` | object | `focus`, `manipulation`, `content` (+ 7 content categories), `custom` rules |
-| `gdpr` | object | `consent_required`, `anonymization` (master switch, number options, per-entity allow list), `data_retention_days`, `recording_enabled` |
+| `gdpr` | object | `consent_required` (stored but currently has no effect, so don't rely on it), `anonymization` (master switch, number options, per-entity allow list), `data_retention_days`, `recording_enabled` (off for a new agent; see Call recording) |
 
 Nested groups are optional; omit one to keep backend defaults. The exact sub-fields, defaults, and enums for every group are in `agents-workflow.md`.
+
+## Default greeting
+An agent created without a `config` has `languages: ["en"]` and this `welcome_message`, so it speaks first:
+
+> Hello! I'm an AI assistant. Our privacy policy explains how we use your data. How can I help you today?
+
+An empty `welcome_message` in a `config` you pass stays empty. The greeting is plain text that does not follow the agent's settings, so edit it yourself:
+- when you change the agent's language, rewrite the greeting in that language;
+- when you switch recording on, tell callers: replace the privacy policy sentence with "This call is recorded. See our privacy policy for details."
+
+## Call recording
+A new agent does not record calls, and neither does a duplicate or a copy in another workspace. A save that starts keeping recordings (`gdpr.recording_enabled: true`, or a retention raised from 0 days while it is on) needs a person's confirmation:
+
+1. Read `recording_confirmation_texts` from `fertigai_agents_get` or `fertigai_agent_branch_get`, one text per language. A refused save (`422`, `recording-confirmation-required` or `recording-confirmation-invalid`) carries them too.
+2. Show the user the `text` and the `checkbox` statement in their language, word for word, and ask whether they confirm it. Never confirm on their behalf.
+3. After they agreed, send `gdpr.recording_confirmation: { "text_version": "...", "language": "en" }` with the save.
+
+The confirmation is stored with the user, the time and the text version. It is never part of a config you read. An agent that already records needs none.
+
+Recording an agent with an empty `welcome_message` starts with the call, before anyone can be told on it. A save (create or configure) then answers with `warnings`: pass them on to the user.
 
 ## Voice models
 `config.model` (and a `subagent` node's `model` override, see `agents-workflow.md`) is the language model a voice agent runs. Which ids a branch takes depends on its engine: `fertigai_agents_get` shows `agent_engine` on every branch, `AGENT_ENGINE_V1` or `AGENT_ENGINE_V2` (treat any other value as V1). No tool changes the engine or lists voice models, so these are the valid ids:
@@ -242,7 +262,7 @@ A prompt preset is a named, reusable prompt text for chat agents, shared across 
 - Only the preset's creator, a workspace owner or admin, or a Workspace Manager may update or delete it; anyone else gets `403`.
 
 ## Example: create then configure
-Create the agent (this seeds an active branch named "Main"):
+Create the agent (this seeds an active branch named "Main", with the default greeting):
 ```
 fertigai_agents_create { "name": "Support Bot" }
 ```
@@ -251,7 +271,7 @@ Read the branch's current config (which carries `active_branch_id`) and its curr
 fertigai_agents_get { "id": "agt_..." }
 fertigai_agent_attachments_get { "agent_id": "agt_...", "branch_id": "<active_branch_id>" }
 ```
-Edit the returned `config` (set `model`, `voice_id`, `languages`, `system_prompt`, tweak `workflow` nodes, and so on) and the returned `attachments` (attach functions or knowledge bases, see attachments.md), then send both back in one call:
+Edit the returned `config` (set `model`, `voice_id`, `languages`, a `welcome_message` in that language, `system_prompt`, tweak `workflow` nodes, and so on) and the returned `attachments` (attach functions or knowledge bases, see attachments.md), then send both back in one call:
 ```
 fertigai_agent_branch_configure {
   "agent_id": "agt_...", "branch_id": "<active_branch_id>",
