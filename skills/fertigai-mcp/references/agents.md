@@ -18,17 +18,17 @@ Shared conventions (ids, pagination, errors, permissions) are in the skill index
 | `fertigai_agents_retry_sync` | `id` | retries a failed sync; returns the agent, now `SYNCING` (see Sync status and retrying) |
 | `fertigai_agent_branch_get` | `agent_id`, `branch_id` | one branch, including its config |
 | `fertigai_agent_branch_create` | `agent_id`, `name`, `from_branch_id` | fork a branch from an existing one |
-| `fertigai_agent_branch_configure` | `agent_id`, `branch_id`, `config?`, `attachments?` | the main "configure the agent" tool: sets a branch's config and/or its function and knowledge-base attachments in one call. Each section is optional; send only what you're changing |
+| `fertigai_agent_branch_configure` | `agent_id`, `branch_id`, `config?`, `attachments?`, `expected_version?` | the main "configure the agent" tool: sets a branch's config and/or its function and knowledge-base attachments in one call. Each section is optional; send only what you're changing |
 | `fertigai_agent_set_active_branch` | `agent_id`, `branch_id` | change which branch is the active one; does not move callers (see Branches) |
 | `fertigai_agent_branch_update` | `agent_id`, `branch_id`, `name` | renames a branch; nothing else changes |
 | `fertigai_agent_branch_delete` | `agent_id`, `branch_id` | deletes a branch with its config and attachments; irreversible |
 | `fertigai_agent_branch_dynamic_sections_get` | `agent_id`, `branch_id` | the branch's dynamic sections in prompt order (see Pre-conversation) |
-| `fertigai_agent_branch_dynamic_sections_replace` | `agent_id`, `branch_id`, `sections` | full replacement of the section list |
+| `fertigai_agent_branch_dynamic_sections_replace` | `agent_id`, `branch_id`, `sections`, `expected_version?` | full replacement of the section list |
 | `fertigai_agent_branch_pre_conversation_functions_get` | `agent_id`, `branch_id` | the branch's pre-conversation functions in run order (see Pre-conversation) |
-| `fertigai_agent_branch_pre_conversation_functions_replace` | `agent_id`, `branch_id`, `functions` | full replacement of the function list |
+| `fertigai_agent_branch_pre_conversation_functions_replace` | `agent_id`, `branch_id`, `functions`, `expected_version?` | full replacement of the function list |
 | `fertigai_agent_branch_pre_conversation_test` | `agent_id`, `branch_id`, `channel`, `caller_number?`, `entry?` (+ `call_flow_public_id`, `call_flow_node_id` or `source_agent_public_id`, `source_branch_public_id`) | runs the branch's pre-conversation functions once and reports the result |
 | `fertigai_agent_branch_post_conversation_functions_get` | `agent_id`, `branch_id` | the branch's post-conversation functions (see Post-conversation) |
-| `fertigai_agent_branch_post_conversation_functions_replace` | `agent_id`, `branch_id`, `functions` | full replacement of the list |
+| `fertigai_agent_branch_post_conversation_functions_replace` | `agent_id`, `branch_id`, `functions`, `expected_version?` | full replacement of the list |
 | `fertigai_prompt_presets_list` | `cursor?`, `page_size?` | reusable prompt texts for chat agents (see Prompt presets) |
 | `fertigai_prompt_presets_create` | `name`, `content` | |
 | `fertigai_prompt_presets_update` | `id`, `name?`, `content?` | only the fields you send change |
@@ -115,16 +115,18 @@ At call time the platform always supplies `caller_id` and `called_id` (the calle
 Both the `config` section and each `attachments` section of `fertigai_agent_branch_configure` REPLACE their whole domain and run strict validation (the config especially on the workflow graph: exactly one Start Agent and one First Message node, the fixed First Message to Start Agent edge, no dangling or self edges, an incoming edge on every node except First Message, terminal nodes with no outgoing edges, function nodes with exactly one attached function, and every referenced variable declared, see `agents-workflow.md`). Because each section is a full replace, a section you send without reading it first is overwritten with only what you put in it, so hand-building config or attachments from scratch will wipe existing state and almost certainly fail validation.
 
 To edit a branch, ALWAYS read both its config and its attachments first, then send them back together:
-1. `fertigai_agents_get { id }` (or `fertigai_agent_branch_get { agent_id, branch_id }`) to read the current `config` and `active_branch_id`.
+1. `fertigai_agent_branch_get { agent_id, branch_id }` to read the current `config` and `branch_version`. Read this before anything else of the branch. `fertigai_agents_get { id }` names the `active_branch_id`; the `config` and `branch_version` it returns are the active branch's, never another one's.
 2. `fertigai_agent_attachments_get { agent_id, branch_id }` to read the current `attachments` (functions and knowledge bases, see attachments.md).
 3. Modify only what you need in each object.
-4. Send both back in one call: `fertigai_agent_branch_configure { agent_id, branch_id, config, attachments }`.
+4. Send both back in one call, with the `branch_version` from step 1: `fertigai_agent_branch_configure { agent_id, branch_id, config, attachments, expected_version }`.
+
+`expected_version` keeps you from overwriting somebody else's save: if the branch was saved since you read it, the call is refused with `409` and nothing is stored. Then read the branch again, redo your change on what you read, and send it with the new version. Every save of a branch raises its version by one, so add one after each save of your own instead of reading again. The three tools that replace a branch's dynamic sections, pre-conversation functions or post-conversation functions take it too: call `fertigai_agent_branch_get` first, then read the list. Without it the save goes through whatever has changed.
 
 Reading and re-sending both is the safe default: it stops a config edit from silently dropping the branch's attachments (and an attachments edit from dropping config), and it is required whenever the workflow has a `function` node, since that node needs its attachment in the same call or the call is rejected. The two sections are technically independent, so you may send just one when you are certain the other is untouched, but when in doubt read and send both.
 
 ## Branches
 - Agent create seeds one active branch named "Main".
-- `fertigai_agent_branch_create { agent_id, name, from_branch_id }` forks a branch: it copies the entire config (model, prompt, the whole workflow graph, variables, and every setting group) plus classification categories, extracted variables, and attachments (function attachments, pre- and post-conversation functions, knowledge bases). The new branch is created inactive. A source branch with post-conversation functions also needs Conversations-View and Integrations.
+- `fertigai_agent_branch_create { agent_id, name, from_branch_id }` forks a branch: it copies the engine, the entire config (model, prompt, the whole workflow graph, variables, and every setting group) plus classification categories, extracted variables, and attachments (function attachments, pre- and post-conversation functions, knowledge bases). The new branch is created inactive and records calls if its source does. A source branch with post-conversation functions also needs Conversations-View and Integrations.
 - A new branch always starts as a copy: `from_branch_id` is required.
 - `fertigai_agent_set_active_branch` changes which branch is the active one. It does **not** move callers: phone numbers, call flows and agent transfers (`agent_transfer` nodes and `transfer_to_agent` targets) each name a branch and keep using it. The active branch is used where only the agent is named: SIP trunk test calls, and a live-call `TRANSFER` to the agent, which takes effect at once. `fertigai_agents_get` returns it, and duplicate and copy start from it.
 - To move callers to another branch, point what they come in on at it:
@@ -133,6 +135,7 @@ Reading and re-sending both is the safe default: it stops a config edit from sil
   - an agent transfer: set the new branch as its target in the branch that hands over (`fertigai_agent_branch_configure`).
 - `fertigai_agent_branch_update` renames a branch. To change its config, use `fertigai_agent_branch_configure`.
 - `fertigai_agent_branch_delete` deletes a branch for good. The active branch cannot be deleted (`409`): make another branch active first. Renaming and deleting need Agents-Edit.
+- Deleting a branch that a phone number, a call flow (a disabled one too) or a telephony group's fallback uses is refused with `409`, naming the first one: detach the number (`fertigai_agent_branch_phone_numbers_detach`), point the call flow's `voice_agent` node elsewhere (`fertigai_call_flows_update`) or change the group's fallback, then delete again. Without Telephony-View the answer doesn't name it. Past conversations don't block deleting.
 - Deleting an agent, or a branch, that an `agent_transfer` node or a `transfer_to_agent` target on another branch points at is refused with `409`, naming the agent that holds the reference (and the node, for a node); change or remove the node or the target first. References held by the branch being deleted, or by the agent being deleted, do not count.
 - Editing config never changes the agent's name (use `fertigai_agents_rename`).
 

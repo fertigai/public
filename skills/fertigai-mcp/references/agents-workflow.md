@@ -1,6 +1,6 @@
 # Agent workflow and setting-group reference
 
-Companion to `agents.md`. This is the detailed shape of `config.workflow` (the conversation graph) and the nested setting groups. The whole `config` is validated as one object on the `config` section of `fertigai_agent_branch_configure`, so the reliable way to author these is to `fertigai_agents_get` an agent, edit the returned `config`, and send it back.
+Companion to `agents.md`. This is the detailed shape of `config.workflow` (the conversation graph) and the nested setting groups. The whole `config` is validated as one object on the `config` section of `fertigai_agent_branch_configure`, so the reliable way to author these is to read the branch with `fertigai_agent_branch_get`, edit the returned `config`, and send it back.
 
 ## workflow
 
